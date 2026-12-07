@@ -34,7 +34,6 @@ export default function LoginPage({ onLogin, onNavigate }) {
   return (
     <AuthLayout
       title="Log in"
-      description="Customers and admins use the same form."
       onBack={() => onNavigate("/")}
     >
       <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-5">

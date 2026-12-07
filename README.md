@@ -34,6 +34,8 @@ table with `artwork_id`, `item_id`, and `artwork_path`. The artwork detail
 query joins `artwork.item_id` to `quotation_items.item_id`. These dashboard
 structures are not part of the current `server/database/schema.sql`; they
 must exist in the database before the dashboard APIs can return data.
+For local development, import `server/database/dashboard.sql` into the same
+database. It adds them, with sample products priced as `RM XX.XX`.
 
 The `customer_id` query parameter is only a development placeholder, not
 authentication. The existing quotation form does not associate submissions
