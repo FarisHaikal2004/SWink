@@ -21,6 +21,7 @@ const clothingAddOnTypesByType = {
   Apron: [],
 };
 const clothingExtraSizes = ["3XL", "4XL", "5XL", "6XL", "7XL", "8XL", "9XL", "10XL"];
+const clothingSizes = ["XS", "S", "M", "L", "XL", "2XL", ...clothingExtraSizes];
 
 const serviceFields = {
   Clothing: {
@@ -181,7 +182,11 @@ export async function validateQuotation(req, res, next) {
       for (const [field, rule] of Object.entries(schema)) {
         const value = details[field];
         const fieldName = `cart[${index}].item_details.${field}`;
-        if (serviceType === "Clothing" && details.clothingType === "Apron" && field === "gsm") {
+        if (
+          serviceType === "Clothing" &&
+          ((details.clothingType === "Apron" && field === "gsm") ||
+            (details.clothingType !== "Apron" && field === "quantity"))
+        ) {
           continue;
         }
         if (rule === "number") {
@@ -200,6 +205,7 @@ export async function validateQuotation(req, res, next) {
       if (serviceType === "Clothing") {
         const allowedMaterials = clothingMaterialsByType[details.clothingType];
         const allowedAddOns = clothingAddOnTypesByType[details.clothingType] || [];
+        let effectiveQuantity = Number(details.quantity);
         if (!allowedMaterials?.includes(details.material)) {
           errors.push({
             field: `cart[${index}].item_details.material`,
@@ -213,6 +219,41 @@ export async function validateQuotation(req, res, next) {
               field: `cart[${index}].item_details.${field}`,
               message: "Use the addOns array instead",
             });
+          }
+        }
+
+        if (details.clothingType !== "Apron") {
+          if (
+            !details.sizeQuantities ||
+            typeof details.sizeQuantities !== "object" ||
+            Array.isArray(details.sizeQuantities)
+          ) {
+            errors.push({
+              field: `cart[${index}].item_details.sizeQuantities`,
+              message: "Must be an object containing size quantities",
+            });
+          } else {
+            effectiveQuantity = 0;
+            for (const size of clothingSizes) {
+              const value = details.sizeQuantities[size];
+              if (value !== undefined && value !== null && value !== "") {
+                const quantity = Number(value);
+                if (!Number.isInteger(quantity) || quantity < 0) {
+                  errors.push({
+                    field: `cart[${index}].item_details.sizeQuantities.${size}`,
+                    message: "Must be a whole number of 0 or more",
+                  });
+                } else {
+                  effectiveQuantity += quantity;
+                }
+              }
+            }
+            if (effectiveQuantity < 1) {
+              errors.push({
+                field: `cart[${index}].item_details.sizeQuantities`,
+                message: "Enter at least one size quantity",
+              });
+            }
           }
         }
 
@@ -278,7 +319,7 @@ export async function validateQuotation(req, res, next) {
             }
           });
 
-          const itemQuantity = Number(details.quantity);
+          const itemQuantity = effectiveQuantity;
           if (
             Number.isInteger(itemQuantity) &&
             itemQuantity > 0 &&

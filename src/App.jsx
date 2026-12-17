@@ -46,10 +46,35 @@ const serviceOptions = [
 const standardClothingAddOnTypes = [
   "Kids Size",
   "Collar",
-  "Extra Size",
   "Muslimah",
   "Long Sleeve",
 ];
+const clothingSizeOptions = [
+  "XS",
+  "S",
+  "M",
+  "L",
+  "XL",
+  "2XL",
+  "3XL",
+  "4XL",
+  "5XL",
+  "6XL",
+  "7XL",
+  "8XL",
+  "9XL",
+  "10XL",
+];
+const clothingExtraSizeRates = {
+  "3XL": 2,
+  "4XL": 3,
+  "5XL": 4,
+  "6XL": 5,
+  "7XL": 6,
+  "8XL": 7,
+  "9XL": 8,
+  "10XL": 9,
+};
 const clothingAddOnTypesByType = {
   "T-Shirt": standardClothingAddOnTypes,
   "Polo Shirt": standardClothingAddOnTypes,
@@ -88,7 +113,7 @@ const serviceFields = {
       Apron: ["Polyester Cotton"],
     }[current.clothingType] || []) },
     { name: "gsm", label: "GSM", type: "text", placeholder: "Material thickness", showWhen: (current) => current.clothingType !== "Apron" },
-    { name: "quantity", label: "Quantity", type: "number" },
+    { name: "quantity", label: "Quantity", type: "number", showWhen: (current) => current.clothingType === "Apron" },
   ],
   Banner: [
     { name: "product", label: "Product", type: "select", options: ["Banner", "Bunting", "Backdrop", "Roll-Up Banner"] },
@@ -169,6 +194,23 @@ function getClothingAddOnQuantityError(addOns, totalQuantity) {
     : undefined;
 }
 
+function getClothingSizeQuantities(sizeQuantities) {
+  return Object.fromEntries(
+    clothingSizeOptions.map((size) => [
+      size,
+      Number(sizeQuantities?.[size]) > 0 ? String(Number(sizeQuantities[size])) : "",
+    ]),
+  );
+}
+
+function getClothingTotalQuantity(sizeQuantities) {
+  if (!sizeQuantities) return 0;
+  return clothingSizeOptions.reduce((total, size) => {
+    const quantity = Number(sizeQuantities[size]);
+    return total + (Number.isInteger(quantity) && quantity >= 0 ? quantity : 0);
+  }, 0);
+}
+
 const customerFieldNames = ["name", "company", "phoneNumber", "address", "neededBy", "remark"];
 const legacyNameCardPaper = {
   "Paper Artcard 250 gsm": "Art Card",
@@ -194,7 +236,9 @@ function toApiItemDetails(serviceType, details) {
     if (itemDetails.clothingType === "Apron") {
       delete itemDetails.gsm;
       itemDetails.addOns = [];
+      delete itemDetails.sizeQuantities;
     } else {
+      itemDetails.quantity = getClothingTotalQuantity(itemDetails.sizeQuantities);
       itemDetails.addOns = (Array.isArray(details.addOns) ? details.addOns : []).map(({ type, quantity, size }) => ({
         type,
         quantity: Number(quantity),
@@ -482,6 +526,23 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
     });
   }
 
+  function updateClothingSizeQuantity(size, value) {
+    setDetails((current) => {
+      const sizeQuantities = getClothingSizeQuantities(current.sizeQuantities);
+      sizeQuantities[size] = value;
+      return {
+        ...current,
+        sizeQuantities,
+        quantity: getClothingTotalQuantity(sizeQuantities),
+      };
+    });
+    setErrors((current) => ({
+      ...current,
+      sizeQuantities: undefined,
+      quantity: undefined,
+    }));
+  }
+
   function normalizeBundleQuantity() {
     const adjustment = getBundleQuantityAdjustment(serviceType, details.quantity);
     if (adjustment) {
@@ -529,6 +590,8 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
       clothingType: option,
       material: undefined,
       gsm: option === "Apron" ? undefined : current.gsm,
+      quantity: option === "Apron" ? current.quantity : undefined,
+      sizeQuantities: option === "Apron" ? undefined : getClothingSizeQuantities(current.sizeQuantities),
       addOns: option === "Apron"
         ? []
         : (Array.isArray(current.addOns) ? current.addOns : []).filter(
@@ -635,6 +698,24 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
       }
     }
     if (serviceType === "Clothing") {
+      if (
+        details.clothingType !== "Apron" &&
+        (getClothingTotalQuantity(details.sizeQuantities) < 1)
+      ) {
+        nextErrors.sizeQuantities = "Enter at least one size quantity.";
+      }
+      if (details.clothingType !== "Apron") {
+        for (const size of clothingSizeOptions) {
+          const value = details.sizeQuantities?.[size];
+          if (
+            value !== undefined &&
+            String(value).trim() !== "" &&
+            (!Number.isInteger(Number(value)) || Number(value) < 0)
+          ) {
+            nextErrors[`sizeQuantities.${size}`] = "Enter a whole number of 0 or more.";
+          }
+        }
+      }
       if (details.addOns !== undefined && !Array.isArray(details.addOns)) {
         nextErrors.addOns = "Add-ons must be selected as individual rows.";
       }
@@ -930,6 +1011,54 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                     ),
                   )}
                 </div>
+
+                {serviceType === "Clothing" && details.clothingType !== "Apron" && (
+                  <section className="space-y-4 rounded-xl border border-primary/30 bg-neutral-900/50 p-4 sm:col-span-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <h2 className="text-sm font-semibold">Size Quantities</h2>
+                      <p className="text-sm font-medium text-primary">
+                        Total Quantity: {getClothingTotalQuantity(details.sizeQuantities)}
+                      </p>
+                    </div>
+                    {errors.sizeQuantities && (
+                      <p role="alert" className="text-sm text-danger">{errors.sizeQuantities}</p>
+                    )}
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {clothingSizeOptions.map((size) => (
+                        <label
+                          key={size}
+                          className="grid min-h-11 grid-cols-[minmax(0,1fr)_100px] items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+                        >
+                          <span>
+                            {size}
+                            {clothingExtraSizeRates[size] !== undefined && (
+                              <span className="ml-2 text-xs text-text-muted">
+                                +RM{clothingExtraSizeRates[size]}/pc
+                              </span>
+                            )}
+                          </span>
+                          <input
+                            type="number"
+                            min="0"
+                            inputMode="numeric"
+                            aria-label={`${size} quantity`}
+                            value={details.sizeQuantities?.[size] ?? ""}
+                            onChange={(event) => updateClothingSizeQuantity(size, event.target.value)}
+                            aria-invalid={Boolean(errors[`sizeQuantities.${size}`])}
+                            className={`min-h-11 w-full rounded-lg border bg-neutral-900 px-3 py-2 text-sm text-text-primary outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 ${
+                              errors[`sizeQuantities.${size}`] ? "border-danger" : "border-border"
+                            }`}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    {serviceType === "Clothing" && currentEstimate !== null && (
+                      <p role="status" className="text-sm font-medium text-primary">
+                        Estimated total: {formatCurrency(currentEstimate)}
+                      </p>
+                    )}
+                  </section>
+                )}
 
                 {serviceType === "Clothing" && details.clothingType !== "Apron" && (
                   <ClothingAddOnBox

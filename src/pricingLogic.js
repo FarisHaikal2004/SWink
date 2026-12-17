@@ -354,9 +354,31 @@ function priceGift(details) {
 }
 
 function priceClothing(details) {
-  const quantity = positiveInteger(details.quantity);
   const tiers = clothingRates[details.clothingType];
-  if (quantity === null || !tiers) return null;
+  if (!tiers) return null;
+
+  let quantity;
+  let extraSizeTotal = 0;
+  if (details.clothingType !== "Apron") {
+    if (!details.sizeQuantities || typeof details.sizeQuantities !== "object" || Array.isArray(details.sizeQuantities)) return null;
+    quantity = 0;
+    for (const [size, rate] of Object.entries(clothingExtraSizeRates)) {
+      const rawSizeQuantity = details.sizeQuantities[size];
+      const sizeQuantity = rawSizeQuantity === undefined || rawSizeQuantity === "" ? 0 : Number(rawSizeQuantity);
+      if (!Number.isInteger(sizeQuantity) || sizeQuantity < 0) return null;
+      quantity += sizeQuantity;
+      extraSizeTotal += sizeQuantity * rate;
+    }
+    for (const size of ["XS", "S", "M", "L", "XL", "2XL"]) {
+      const rawSizeQuantity = details.sizeQuantities[size];
+      const sizeQuantity = rawSizeQuantity === undefined || rawSizeQuantity === "" ? 0 : Number(rawSizeQuantity);
+      if (!Number.isInteger(sizeQuantity) || sizeQuantity < 0) return null;
+      quantity += sizeQuantity;
+    }
+  } else {
+    quantity = positiveInteger(details.quantity);
+  }
+  if (quantity === null || quantity < 1) return null;
 
   const basePrice = tieredPrice(quantity, tiers);
   const addOns = details.addOns ?? [];
@@ -382,7 +404,7 @@ function priceClothing(details) {
     addOnTotal += rate * addOnQuantity;
   }
 
-  return basePrice * quantity + addOnTotal;
+  return basePrice * quantity + extraSizeTotal + addOnTotal;
 }
 
 export function calculateEstimatedPrice(serviceType, details = {}) {
