@@ -79,6 +79,14 @@ const kidsSizeOptions = [
   "32 (13-14y)",
   "34 (15-16y)",
 ];
+const clothingGsmRanges = {
+  "T-Shirt": { min: 155, max: 280 },
+  Jersey: { min: 155, max: 280 },
+  "Polo Shirt": { min: 155, max: 280 },
+  Hoodie: { min: 180, max: 320 },
+  Jacket: { min: 180, max: 320 },
+  Sweatshirt: { min: 180, max: 320 },
+};
 const clothingAddOnTypesByType = {
   "T-Shirt": standardClothingAddOnTypes,
   "Polo Shirt": standardClothingAddOnTypes,
@@ -117,7 +125,10 @@ const serviceFields = {
       Jersey: ["Eyelet", "Interlock", "Lycra", "RJ", "Diamond", "MF Ultra"],
       Apron: ["Polyester Cotton"],
     }[current.clothingType] || []) },
-    { name: "gsm", label: "GSM", type: "text", placeholder: "Material thickness", showWhen: (current) => current.clothingType !== "Apron" },
+    { name: "gsm", label: "GSM", type: "text", placeholder: "Material thickness", helperTextFor: (current) => {
+      const range = clothingGsmRanges[current.clothingType];
+      return range ? `Allowed: ${range.min}–${range.max} GSM` : undefined;
+    }, showWhen: (current) => current.clothingType !== "Apron" },
     { name: "quantity", label: "Quantity", type: "number", showWhen: (current) => current.clothingType === "Apron" },
   ],
   Banner: [
@@ -630,6 +641,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
         ...current,
         clothingType: undefined,
         material: undefined,
+        gsm: undefined,
         addOns: undefined,
       };
       Object.keys(next).forEach((key) => {
@@ -746,6 +758,18 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
           "Muslimah (+RM5/pc)",
         ].includes(details.cut)) {
           nextErrors.cut = "Select a cut / sleeve option.";
+        }
+        const gsmRange = clothingGsmRanges[details.clothingType];
+        if (gsmRange) {
+          const gsmValue = String(details.gsm ?? "").trim();
+          const gsm = Number(gsmValue);
+          if (!gsmValue) {
+            nextErrors.gsm = "GSM is required.";
+          } else if (!Number.isFinite(gsm)) {
+            nextErrors.gsm = "Enter a valid GSM number.";
+          } else if (gsm < gsmRange.min || gsm > gsmRange.max) {
+            nextErrors.gsm = `GSM must be between ${gsmRange.min} and ${gsmRange.max}.`;
+          }
         }
         for (const size of clothingSizeOptions) {
           const value = details.sizeQuantities?.[size];
@@ -1038,7 +1062,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                         }
                         required
                         placeholder={field.placeholder}
-                        helperText={field.helperText}
+                        helperText={field.helperTextFor ? field.helperTextFor(details) : field.helperText}
                         value={details[field.name] || ""}
                         onChange={updateField}
                         error={errors[field.name]}

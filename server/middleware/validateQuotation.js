@@ -10,6 +10,14 @@ const clothingMaterialsByType = {
   Jersey: ["Eyelet", "Interlock", "Lycra", "RJ", "Diamond", "MF Ultra"],
   Apron: ["Polyester Cotton"],
 };
+const clothingGsmRanges = {
+  "T-Shirt": { min: 155, max: 280 },
+  Jersey: { min: 155, max: 280 },
+  "Polo Shirt": { min: 155, max: 280 },
+  Hoodie: { min: 180, max: 320 },
+  Jacket: { min: 180, max: 320 },
+  Sweatshirt: { min: 180, max: 320 },
+};
 const standardClothingAddOnTypes = ["Collar"];
 const clothingAddOnTypesByType = {
   "T-Shirt": standardClothingAddOnTypes,
@@ -204,6 +212,26 @@ export async function validateQuotation(req, res, next) {
         } else if (Array.isArray(rule)) {
           if (!rule.includes(value)) {
             errors.push({ field: fieldName, message: "Select a valid option" });
+          }
+        } else if (
+          serviceType === "Clothing" &&
+          field === "gsm" &&
+          clothingGsmRanges[details.clothingType]
+        ) {
+          const range = clothingGsmRanges[details.clothingType];
+          const gsm = Number(value);
+          if (
+            value === undefined ||
+            value === null ||
+            String(value).trim() === "" ||
+            !Number.isFinite(gsm) ||
+            gsm < range.min ||
+            gsm > range.max
+          ) {
+            errors.push({
+              field: fieldName,
+              message: `GSM must be a number between ${range.min} and ${range.max}`,
+            });
           }
         } else if (typeof value !== "string" || value.trim() === "") {
           errors.push({ field: fieldName, message: "This field is required" });
