@@ -73,7 +73,12 @@ function formatDate(value) {
     : new Intl.DateTimeFormat("en-MY", { dateStyle: "medium" }).format(date);
 }
 
-function DashboardNavigation({ pathname, customerId, quotationDraft }) {
+function DashboardNavigation({
+  pathname,
+  customerId,
+  quotationDraft,
+  onRequestQuotation,
+}) {
   const location = useLocation();
   const navigate = useNavigate();
   const links = [
@@ -111,8 +116,8 @@ function DashboardNavigation({ pathname, customerId, quotationDraft }) {
       <button
         type="button"
         onClick={() =>
-          navigate(quotationRequestPath(customerId), {
-            state: { quotationDraft },
+          onRequestQuotation(quotationRequestPath(customerId), {
+            quotationDraft,
           })
         }
         className="min-h-11 rounded-lg px-4 py-2 text-sm font-medium text-text-secondary transition hover:bg-neutral-800 hover:text-text-primary"
@@ -123,7 +128,7 @@ function DashboardNavigation({ pathname, customerId, quotationDraft }) {
   );
 }
 
-function ProductCatalogue({ customerId, quotationDraft }) {
+function ProductCatalogue({ customerId, quotationDraft, onRequestQuotation }) {
   const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -254,11 +259,9 @@ function ProductCatalogue({ customerId, quotationDraft }) {
       <PrimaryButton
         type="button"
         onClick={() =>
-          navigate(quotationRequestPath(customerId), {
-            state: {
-              serviceType: selectedCategory?.value,
-              quotationDraft,
-            },
+          onRequestQuotation(quotationRequestPath(customerId), {
+            serviceType: selectedCategory?.value,
+            quotationDraft,
           })
         }
         className="mt-7 w-full"
@@ -497,12 +500,36 @@ function QuotationHistory({ customerId }) {
   );
 }
 
-export default function CustomerDashboard({ userMenu }) {
+export default function CustomerDashboard({ user, userMenu }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const customerId = new URLSearchParams(location.search).get("customer_id");
   const quotationDraft = location.state?.quotationDraft;
   const { pathname } = location;
   const isHistory = pathname === "/dashboard/quotations";
+
+  function onRequestQuotation(path, state) {
+    if (user?.role === "admin") {
+      navigate("/admin");
+      return;
+    }
+
+    if (user === null) {
+      const queryIndex = path.indexOf("?");
+      navigate("/login", {
+        state: {
+          from: {
+            pathname: queryIndex === -1 ? path : path.slice(0, queryIndex),
+            search: queryIndex === -1 ? "" : path.slice(queryIndex),
+            state,
+          },
+        },
+      });
+      return;
+    }
+
+    navigate(path, { state });
+  }
 
   return (
     <main className="min-h-screen bg-background px-4 pb-10 pt-3 text-text-primary sm:px-6 sm:pt-6">
@@ -512,11 +539,16 @@ export default function CustomerDashboard({ userMenu }) {
           pathname={pathname}
           customerId={customerId}
           quotationDraft={quotationDraft}
+          onRequestQuotation={onRequestQuotation}
         />
         {isHistory ? (
           <QuotationHistory customerId={customerId} />
         ) : (
-          <ProductCatalogue customerId={customerId} quotationDraft={quotationDraft} />
+          <ProductCatalogue
+            customerId={customerId}
+            quotationDraft={quotationDraft}
+            onRequestQuotation={onRequestQuotation}
+          />
         )}
       </div>
     </main>

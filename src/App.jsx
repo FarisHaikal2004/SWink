@@ -277,13 +277,21 @@ function App() {
   useEffect(() => {
     if (user === undefined) return;
     let target;
+    let targetState;
     if (isAuthPage && user) {
-      target = user.role === "admin" ? "/admin" : "/";
+      const returnTo = location.state?.from;
+      target =
+        user.role === "admin"
+          ? "/admin"
+          : returnTo?.pathname
+            ? `${returnTo.pathname}${returnTo.search || ""}${returnTo.hash || ""}`
+            : "/";
+      targetState = user.role === "admin" ? undefined : returnTo?.state;
     } else if (isAdminPath && user?.role !== "admin") {
       target = user ? "/" : "/login";
     }
-    if (target) navigate(target, { replace: true });
-  }, [user, isAuthPage, isAdminPath, navigate]);
+    if (target) navigate(target, { replace: true, state: targetState });
+  }, [user, isAuthPage, isAdminPath, location.state, navigate]);
 
   async function handleLogout() {
     await logout();
@@ -303,17 +311,25 @@ function App() {
 
   return (
     <Routes>
-      <Route path="/" element={<CustomerDashboard userMenu={userMenu} />} />
-      <Route path="/dashboard/*" element={<CustomerDashboard userMenu={userMenu} />} />
+      <Route path="/" element={<CustomerDashboard user={user} userMenu={userMenu} />} />
+      <Route path="/dashboard/*" element={<CustomerDashboard user={user} userMenu={userMenu} />} />
       <Route
         path="/request-quotation"
         element={
-          <QuotationRequestPage
-            userMenu={userMenu}
-            onSubmitSuccess={() =>
-              navigate("/quotation-success", { replace: true })
-            }
-          />
+          user === undefined ? (
+            <PageLoading />
+          ) : !user ? (
+            <Navigate to="/login" replace state={{ from: location }} />
+          ) : user.role === "admin" ? (
+            <Navigate to="/admin" replace />
+          ) : (
+            <QuotationRequestPage
+              userMenu={userMenu}
+              onSubmitSuccess={() =>
+                navigate("/quotation-success", { replace: true })
+              }
+            />
+          )
         }
       />
       <Route path="/quotation-success" element={<SuccessPage userMenu={userMenu} />} />
