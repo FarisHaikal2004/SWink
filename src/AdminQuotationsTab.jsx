@@ -3,7 +3,7 @@ import { artworkUrl, fetchQuotations, saveQuotationStatus } from "./adminApi.js"
 import { Card, EmptyState, SecondaryButton, SelectDropdown, StatusBadge } from "./components.jsx";
 import { formatDate } from "./dates.js";
 import LoadState from "./LoadState.jsx";
-import { badgeFor, dueInfo, isOpen, statusOptions, summarise } from "./quotationPriority.js";
+import { badgeFor, isOpen, statusOptions, summarise } from "./quotationPriority.js";
 import useLoad from "./useLoad.js";
 
 const label = (name) => name.replace(/([A-Z])/g, " $1");
@@ -136,7 +136,6 @@ function QuotationCard({ quotation, focused, onStatusSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const cardRef = useRef(null);
-  const due = isOpen(quotation) ? dueInfo(quotation.neededBy) : null;
   const known = statusOptions.some((option) => option.value === quotation.status);
 
   useEffect(() => {
@@ -168,11 +167,8 @@ function QuotationCard({ quotation, focused, onStatusSaved }) {
             <p className="break-words text-sm text-text-secondary">{quotation.company}</p>
           )}
           <p className="mt-1 break-words text-sm text-text-secondary">{summarise(quotation)}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-text-muted">
-            <span>Submitted {formatDate(quotation.createdAt)}</span>
-            <span aria-hidden="true">·</span>
-            <span>Needed by: {quotation.neededBy ? formatDate(quotation.neededBy) : "None"}</span>
-            {due && quotation.neededBy && <span className={`font-semibold ${due.tone}`}>{due.label}</span>}
+          <p className="mt-1 text-xs text-text-muted">
+            Submitted {formatDate(quotation.createdAt)}
           </p>
         </div>
         <StatusBadge status={badgeFor(quotation.status)}>{quotation.status}</StatusBadge>
