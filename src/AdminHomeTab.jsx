@@ -32,6 +32,32 @@ export default function AdminHomeTab({ user, onOpenQuotation, onViewAll }) {
         </p>
       </div>
 
+      <section aria-label="Quotation summary" className="grid gap-3 sm:grid-cols-3">
+        <Card className="border-blue-500/40! p-4">
+          <div className="flex items-center gap-2 text-sm font-medium text-blue-300">
+            <span aria-hidden="true" className="size-2 rounded-full bg-blue-400" />
+            Open Quotations
+          </div>
+          <p className="mt-2 text-3xl font-bold text-text-primary">{queue.length}</p>
+        </Card>
+        <Card className={`p-4 ${overdue > 0 ? "border-red-500! bg-red-950/30" : "border-red-500/40!"}`}>
+          <div className="flex items-center gap-2 text-sm font-medium text-red-400">
+            <span aria-hidden="true" className="size-2 rounded-full bg-red-500" />
+            Overdue
+          </div>
+          <p className={`mt-2 text-3xl font-bold ${overdue > 0 ? "text-red-300" : "text-text-primary"}`}>
+            {overdue}
+          </p>
+        </Card>
+        <Card className="border-amber-500/40! p-4">
+          <div className="flex items-center gap-2 text-sm font-medium text-amber-300">
+            <span aria-hidden="true" className="size-2 rounded-full bg-amber-400" />
+            Due Within 7 Days
+          </div>
+          <p className="mt-2 text-3xl font-bold text-text-primary">{thisWeek}</p>
+        </Card>
+      </section>
+
       {!first ? (
         <Card className="px-4">
           <EmptyState
