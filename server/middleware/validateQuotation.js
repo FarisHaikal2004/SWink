@@ -10,7 +10,7 @@ const clothingMaterialsByType = {
   Jersey: ["Eyelet", "Interlock", "Lycra", "RJ", "Diamond", "MF Ultra"],
   Apron: ["Polyester Cotton"],
 };
-const standardClothingAddOnTypes = ["Kids Size", "Collar", "Extra Size", "Muslimah", "Long Sleeve"];
+const standardClothingAddOnTypes = ["Collar", "Muslimah", "Long Sleeve"];
 const clothingAddOnTypesByType = {
   "T-Shirt": standardClothingAddOnTypes,
   "Polo Shirt": standardClothingAddOnTypes,
@@ -22,6 +22,16 @@ const clothingAddOnTypesByType = {
 };
 const clothingExtraSizes = ["3XL", "4XL", "5XL", "6XL", "7XL", "8XL", "9XL", "10XL"];
 const clothingSizes = ["XS", "S", "M", "L", "XL", "2XL", ...clothingExtraSizes];
+const kidsSizeOptions = [
+  "20 (1-2 yrs)",
+  "22 (3-4 yrs)",
+  "24 (5-6 yrs)",
+  "26 (7-8 yrs)",
+  "28 (9-10 yrs)",
+  "30 (11-12 yrs)",
+  "32 (13-14 yrs)",
+  "34 (15-16 yrs)",
+];
 
 const serviceFields = {
   Clothing: {
@@ -248,6 +258,31 @@ export async function validateQuotation(req, res, next) {
                 }
               }
             }
+            if (
+              !details.kidsSizeQuantities ||
+              typeof details.kidsSizeQuantities !== "object" ||
+              Array.isArray(details.kidsSizeQuantities)
+            ) {
+              errors.push({
+                field: `cart[${index}].item_details.kidsSizeQuantities`,
+                message: "Must be an object containing Kids size quantities",
+              });
+            } else {
+              for (const size of kidsSizeOptions) {
+                const value = details.kidsSizeQuantities[size];
+                if (value !== undefined && value !== null && value !== "") {
+                  const quantity = Number(value);
+                  if (!Number.isInteger(quantity) || quantity < 0) {
+                    errors.push({
+                      field: `cart[${index}].item_details.kidsSizeQuantities.${size}`,
+                      message: "Must be a whole number of 0 or more",
+                    });
+                  } else {
+                    effectiveQuantity += quantity;
+                  }
+                }
+              }
+            }
             if (effectiveQuantity < 1) {
               errors.push({
                 field: `cart[${index}].item_details.sizeQuantities`,
@@ -258,6 +293,12 @@ export async function validateQuotation(req, res, next) {
         }
 
         if (details.clothingType === "Apron") {
+          if (Object.hasOwn(details, "kidsSizeQuantities")) {
+            errors.push({
+              field: `cart[${index}].item_details.kidsSizeQuantities`,
+              message: "Kids size quantities are not available for Apron",
+            });
+          }
           if (Object.hasOwn(details, "addOns") && Array.isArray(details.addOns) && details.addOns.length > 0) {
             errors.push({
               field: `cart[${index}].item_details.addOns`,

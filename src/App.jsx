@@ -44,7 +44,6 @@ const serviceOptions = [
 ];
 
 const standardClothingAddOnTypes = [
-  "Kids Size",
   "Collar",
   "Muslimah",
   "Long Sleeve",
@@ -75,6 +74,16 @@ const clothingExtraSizeRates = {
   "9XL": 8,
   "10XL": 9,
 };
+const kidsSizeOptions = [
+  "20 (1-2 yrs)",
+  "22 (3-4 yrs)",
+  "24 (5-6 yrs)",
+  "26 (7-8 yrs)",
+  "28 (9-10 yrs)",
+  "30 (11-12 yrs)",
+  "32 (13-14 yrs)",
+  "34 (15-16 yrs)",
+];
 const clothingAddOnTypesByType = {
   "T-Shirt": standardClothingAddOnTypes,
   "Polo Shirt": standardClothingAddOnTypes,
@@ -203,12 +212,25 @@ function getClothingSizeQuantities(sizeQuantities) {
   );
 }
 
-function getClothingTotalQuantity(sizeQuantities) {
-  if (!sizeQuantities) return 0;
-  return clothingSizeOptions.reduce((total, size) => {
+function getKidsSizeQuantities(kidsSizeQuantities) {
+  return Object.fromEntries(
+    kidsSizeOptions.map((size) => [
+      size,
+      Number(kidsSizeQuantities?.[size]) > 0 ? String(Number(kidsSizeQuantities[size])) : "",
+    ]),
+  );
+}
+
+function getClothingTotalQuantity(sizeQuantities, kidsSizeQuantities) {
+  const adultTotal = !sizeQuantities ? 0 : clothingSizeOptions.reduce((total, size) => {
     const quantity = Number(sizeQuantities[size]);
     return total + (Number.isInteger(quantity) && quantity >= 0 ? quantity : 0);
   }, 0);
+  const kidsTotal = !kidsSizeQuantities ? 0 : kidsSizeOptions.reduce((total, size) => {
+    const quantity = Number(kidsSizeQuantities[size]);
+    return total + (Number.isInteger(quantity) && quantity >= 0 ? quantity : 0);
+  }, 0);
+  return adultTotal + kidsTotal;
 }
 
 const customerFieldNames = ["name", "company", "phoneNumber", "address", "neededBy", "remark"];
@@ -237,8 +259,9 @@ function toApiItemDetails(serviceType, details) {
       delete itemDetails.gsm;
       itemDetails.addOns = [];
       delete itemDetails.sizeQuantities;
+      delete itemDetails.kidsSizeQuantities;
     } else {
-      itemDetails.quantity = getClothingTotalQuantity(itemDetails.sizeQuantities);
+      itemDetails.quantity = getClothingTotalQuantity(itemDetails.sizeQuantities, itemDetails.kidsSizeQuantities);
       itemDetails.addOns = (Array.isArray(details.addOns) ? details.addOns : []).map(({ type, quantity, size }) => ({
         type,
         quantity: Number(quantity),
@@ -533,12 +556,29 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
       return {
         ...current,
         sizeQuantities,
-        quantity: getClothingTotalQuantity(sizeQuantities),
+        quantity: getClothingTotalQuantity(sizeQuantities, current.kidsSizeQuantities),
       };
     });
     setErrors((current) => ({
       ...current,
       sizeQuantities: undefined,
+      quantity: undefined,
+    }));
+  }
+
+  function updateKidsSizeQuantity(size, value) {
+    setDetails((current) => {
+      const kidsSizeQuantities = getKidsSizeQuantities(current.kidsSizeQuantities);
+      kidsSizeQuantities[size] = value;
+      return {
+        ...current,
+        kidsSizeQuantities,
+        quantity: getClothingTotalQuantity(current.sizeQuantities, kidsSizeQuantities),
+      };
+    });
+    setErrors((current) => ({
+      ...current,
+      kidsSizeQuantities: undefined,
       quantity: undefined,
     }));
   }
@@ -592,6 +632,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
       gsm: option === "Apron" ? undefined : current.gsm,
       quantity: option === "Apron" ? current.quantity : undefined,
       sizeQuantities: option === "Apron" ? undefined : getClothingSizeQuantities(current.sizeQuantities),
+      kidsSizeQuantities: option === "Apron" ? undefined : getKidsSizeQuantities(current.kidsSizeQuantities),
       addOns: option === "Apron"
         ? []
         : (Array.isArray(current.addOns) ? current.addOns : []).filter(
@@ -700,7 +741,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
     if (serviceType === "Clothing") {
       if (
         details.clothingType !== "Apron" &&
-        (getClothingTotalQuantity(details.sizeQuantities) < 1)
+        (getClothingTotalQuantity(details.sizeQuantities, details.kidsSizeQuantities) < 1)
       ) {
         nextErrors.sizeQuantities = "Enter at least one size quantity.";
       }
@@ -713,6 +754,16 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
             (!Number.isInteger(Number(value)) || Number(value) < 0)
           ) {
             nextErrors[`sizeQuantities.${size}`] = "Enter a whole number of 0 or more.";
+          }
+        }
+        for (const size of kidsSizeOptions) {
+          const value = details.kidsSizeQuantities?.[size];
+          if (
+            value !== undefined &&
+            String(value).trim() !== "" &&
+            (!Number.isInteger(Number(value)) || Number(value) < 0)
+          ) {
+            nextErrors[`kidsSizeQuantities.${size}`] = "Enter a whole number of 0 or more.";
           }
         }
       }
@@ -1017,7 +1068,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                     <div className="flex items-center justify-between gap-3">
                       <h2 className="text-sm font-semibold">Size Quantities</h2>
                       <p className="text-sm font-medium text-primary">
-                        Total Quantity: {getClothingTotalQuantity(details.sizeQuantities)}
+                        Total Quantity: {getClothingTotalQuantity(details.sizeQuantities, details.kidsSizeQuantities)}
                       </p>
                     </div>
                     {errors.sizeQuantities && (
@@ -1057,6 +1108,40 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                         Estimated total: {formatCurrency(currentEstimate)}
                       </p>
                     )}
+                  </section>
+                )}
+
+                {serviceType === "Clothing" && details.clothingType !== "Apron" && (
+                  <section className="space-y-2 rounded-xl border border-primary/30 bg-neutral-900/50 p-3 sm:col-span-2">
+                    <h2 className="text-sm font-semibold">Kids Size Quantities</h2>
+                    {errors.kidsSizeQuantities && (
+                      <p role="alert" className="text-sm text-danger">{errors.kidsSizeQuantities}</p>
+                    )}
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-4">
+                      {kidsSizeOptions.map((size) => (
+                        <label
+                          key={size}
+                          className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-border bg-surface px-2 py-1.5 text-xs"
+                        >
+                          <span>
+                            {size}
+                            <span className="ml-1 text-[10px] text-text-muted">-RM2/pc</span>
+                          </span>
+                          <input
+                            type="number"
+                            min="0"
+                            inputMode="numeric"
+                            aria-label={`${size} quantity`}
+                            value={details.kidsSizeQuantities?.[size] ?? ""}
+                            onChange={(event) => updateKidsSizeQuantity(size, event.target.value)}
+                            aria-invalid={Boolean(errors[`kidsSizeQuantities.${size}`])}
+                            className={`min-h-11 w-14 shrink-0 rounded-lg border bg-neutral-900 px-1 py-1 text-center text-xs text-text-primary outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 ${
+                              errors[`kidsSizeQuantities.${size}`] ? "border-danger" : "border-border"
+                            }`}
+                          />
+                        </label>
+                      ))}
+                    </div>
                   </section>
                 )}
 
@@ -1355,7 +1440,6 @@ function ClothingAddOnBox({
             const quantityError = errors[`addOns.${index}.quantity`];
             const sizeError = errors[`addOns.${index}.size`];
             const rate = {
-              "Kids Size": "-RM2 per piece",
               Collar: "+RM2 per piece",
               "Extra Size": "+RM2 to RM9 per piece",
               Muslimah: "+RM5 per piece",
