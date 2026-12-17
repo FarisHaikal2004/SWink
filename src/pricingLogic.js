@@ -377,14 +377,14 @@ function priceClothing(details) {
     }
     if (!details.kidsSizeQuantities || typeof details.kidsSizeQuantities !== "object" || Array.isArray(details.kidsSizeQuantities)) return null;
     const kidsSizeOptions = [
-      "20 (1-2 yrs)",
-      "22 (3-4 yrs)",
-      "24 (5-6 yrs)",
-      "26 (7-8 yrs)",
-      "28 (9-10 yrs)",
-      "30 (11-12 yrs)",
-      "32 (13-14 yrs)",
-      "34 (15-16 yrs)",
+      "20 (1-2y)",
+      "22 (3-4y)",
+      "24 (5-6y)",
+      "26 (7-8y)",
+      "28 (9-10y)",
+      "30 (11-12y)",
+      "32 (13-14y)",
+      "34 (15-16y)",
     ];
     for (const size of kidsSizeOptions) {
       const rawSizeQuantity = details.kidsSizeQuantities[size];
@@ -406,6 +406,11 @@ function priceClothing(details) {
   let addOnTotal = 0;
   for (const addOn of addOns) {
     if (!addOn || typeof addOn !== "object" || Array.isArray(addOn)) return null;
+    if (addOn.type === "Collar") {
+      addOnTotal += 2 * quantity;
+      continue;
+    }
+
     const addOnQuantity = positiveInteger(addOn.quantity);
     if (addOnQuantity === null) return null;
 

@@ -23,14 +23,14 @@ const clothingAddOnTypesByType = {
 const clothingExtraSizes = ["3XL", "4XL", "5XL", "6XL", "7XL", "8XL", "9XL", "10XL"];
 const clothingSizes = ["XS", "S", "M", "L", "XL", "2XL", ...clothingExtraSizes];
 const kidsSizeOptions = [
-  "20 (1-2 yrs)",
-  "22 (3-4 yrs)",
-  "24 (5-6 yrs)",
-  "26 (7-8 yrs)",
-  "28 (9-10 yrs)",
-  "30 (11-12 yrs)",
-  "32 (13-14 yrs)",
-  "34 (15-16 yrs)",
+  "20 (1-2y)",
+  "22 (3-4y)",
+  "24 (5-6y)",
+  "26 (7-8y)",
+  "28 (9-10y)",
+  "30 (11-12y)",
+  "32 (13-14y)",
+  "34 (15-16y)",
 ];
 
 const serviceFields = {
@@ -331,8 +331,16 @@ export async function validateQuotation(req, res, next) {
               });
             }
 
+            if (addOn.type === "Collar" && Object.hasOwn(addOn, "quantity")) {
+              errors.push({
+                field: `${addOnField}.quantity`,
+                message: "Collar is a bulk add-on and must not include a quantity",
+              });
+              return;
+            }
+
             const addOnQuantity = Number(addOn.quantity);
-            if (!Number.isInteger(addOnQuantity) || addOnQuantity < 1) {
+            if (addOn.type !== "Collar" && (!Number.isInteger(addOnQuantity) || addOnQuantity < 1)) {
               errors.push({
                 field: `${addOnField}.quantity`,
                 message: "Must be a whole number greater than 0",

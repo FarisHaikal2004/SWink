@@ -75,14 +75,14 @@ const clothingExtraSizeRates = {
   "10XL": 9,
 };
 const kidsSizeOptions = [
-  "20 (1-2 yrs)",
-  "22 (3-4 yrs)",
-  "24 (5-6 yrs)",
-  "26 (7-8 yrs)",
-  "28 (9-10 yrs)",
-  "30 (11-12 yrs)",
-  "32 (13-14 yrs)",
-  "34 (15-16 yrs)",
+  "20 (1-2y)",
+  "22 (3-4y)",
+  "24 (5-6y)",
+  "26 (7-8y)",
+  "28 (9-10y)",
+  "30 (11-12y)",
+  "32 (13-14y)",
+  "34 (15-16y)",
 ];
 const clothingAddOnTypesByType = {
   "T-Shirt": standardClothingAddOnTypes,
@@ -264,7 +264,7 @@ function toApiItemDetails(serviceType, details) {
       itemDetails.quantity = getClothingTotalQuantity(itemDetails.sizeQuantities, itemDetails.kidsSizeQuantities);
       itemDetails.addOns = (Array.isArray(details.addOns) ? details.addOns : []).map(({ type, quantity, size }) => ({
         type,
-        quantity: Number(quantity),
+        ...(type === "Collar" ? {} : { quantity: Number(quantity) }),
         ...(type === "Extra Size" ? { size } : {}),
       }));
     }
@@ -778,7 +778,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
         }
 
         const quantity = Number(addOn?.quantity);
-        if (!Number.isInteger(quantity) || quantity < 1) {
+        if (addOn?.type !== "Collar" && (!Number.isInteger(quantity) || quantity < 1)) {
           nextErrors[`addOns.${index}.quantity`] =
             "Enter a whole number greater than 0";
         }
@@ -1078,12 +1078,12 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                       {clothingSizeOptions.map((size) => (
                         <label
                           key={size}
-                          className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-border bg-surface px-2 py-1.5 text-xs"
+                          className="flex min-h-11 items-center justify-between gap-1 rounded-lg border border-border bg-surface px-1.5 py-1 text-xs"
                         >
-                          <span>
-                            {size}
+                          <span className="flex min-w-0 flex-col leading-tight">
+                            <span>{size}</span>
                             {clothingExtraSizeRates[size] !== undefined && (
-                              <span className="ml-1 text-[10px] text-text-muted">
+                              <span className="text-[9px] text-text-muted">
                                 +RM{clothingExtraSizeRates[size]}
                               </span>
                             )}
@@ -1121,11 +1121,11 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                       {kidsSizeOptions.map((size) => (
                         <label
                           key={size}
-                          className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-border bg-surface px-2 py-1.5 text-xs"
+                          className="flex min-h-11 items-center justify-between gap-1 rounded-lg border border-border bg-surface px-1.5 py-1 text-xs"
                         >
-                          <span>
-                            {size}
-                            <span className="ml-1 text-[10px] text-text-muted">-RM2/pc</span>
+                          <span className="flex min-w-0 flex-col leading-tight">
+                            <span>{size}</span>
+                            <span className="text-[9px] text-text-muted">-RM2/pc</span>
                           </span>
                           <input
                             type="number"
@@ -1393,11 +1393,12 @@ function ClothingAddOnBox({
 
     onChange([
       ...addOns,
-      {
-        type,
-        quantity: "1",
-        ...(type === "Extra Size" ? { size: "" } : {}),
-      },
+      type === "Collar"
+        ? { type }
+        : {
+            type,
+            quantity: "1",
+          },
     ]);
     setSelectedType("");
   }
@@ -1450,8 +1451,8 @@ function ClothingAddOnBox({
               <div
                 key={`${addOn.type}-${index}`}
                 className={`grid gap-3 rounded-lg border border-border bg-surface p-3 sm:items-end ${
-                  addOn.type === "Extra Size"
-                    ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+                  addOn.type === "Collar"
+                    ? "sm:grid-cols-[minmax(0,1fr)_auto]"
                     : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
                 }`}
               >
@@ -1465,6 +1466,7 @@ function ClothingAddOnBox({
                   )}
                 </div>
 
+                {addOn.type !== "Collar" && (
                 <label className="flex flex-col gap-1.5 text-sm font-medium">
                   How many pieces?
                   <input
@@ -1487,6 +1489,7 @@ function ClothingAddOnBox({
                     </span>
                   )}
                 </label>
+                )}
 
                 {addOn.type === "Extra Size" && (
                   <label className="flex flex-col gap-1.5 text-sm font-medium">
