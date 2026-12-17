@@ -10,7 +10,7 @@ const clothingMaterialsByType = {
   Jersey: ["Eyelet", "Interlock", "Lycra", "RJ", "Diamond", "MF Ultra"],
   Apron: ["Polyester Cotton"],
 };
-const standardClothingAddOnTypes = ["Collar", "Muslimah", "Long Sleeve"];
+const standardClothingAddOnTypes = ["Collar"];
 const clothingAddOnTypesByType = {
   "T-Shirt": standardClothingAddOnTypes,
   "Polo Shirt": standardClothingAddOnTypes,
@@ -36,6 +36,7 @@ const kidsSizeOptions = [
 const serviceFields = {
   Clothing: {
     clothingType: ["T-Shirt", "Polo Shirt", "Hoodie", "Sweatshirt", "Jacket", "Jersey", "Apron"],
+    cut: ["Standard / Short Sleeve (RM0)", "Long Sleeve (+RM2/pc)", "Muslimah (+RM5/pc)"],
     printingMethod: ["Sublimation", "DTF Heat Press"],
     material: null,
     gsm: null,
@@ -194,7 +195,7 @@ export async function validateQuotation(req, res, next) {
         const fieldName = `cart[${index}].item_details.${field}`;
         if (
           serviceType === "Clothing" &&
-          ((details.clothingType === "Apron" && field === "gsm") ||
+          ((details.clothingType === "Apron" && (field === "gsm" || field === "cut")) ||
             (details.clothingType !== "Apron" && field === "quantity"))
         ) {
           continue;
@@ -322,6 +323,13 @@ export async function validateQuotation(req, res, next) {
             if (!addOn || typeof addOn !== "object" || Array.isArray(addOn)) {
               errors.push({ field: addOnField, message: "Must be an object" });
               return;
+            }
+
+            if (["Long Sleeve", "Muslimah"].includes(addOn.type)) {
+              errors.push({
+                field: `${addOnField}.type`,
+                message: "Use the Cut / Sleeve field instead",
+              });
             }
 
             if (!allowedAddOns.includes(addOn.type)) {

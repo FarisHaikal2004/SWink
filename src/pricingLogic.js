@@ -107,8 +107,6 @@ const clothingExtraSizeRates = {
 
 const clothingAddOnRates = {
   Collar: 2,
-  Muslimah: 5,
-  "Long Sleeve": 2,
 };
 
 function positiveNumber(value) {
@@ -399,6 +397,11 @@ function priceClothing(details) {
   if (quantity === null || quantity < 1) return null;
 
   const basePrice = tieredPrice(quantity, tiers);
+  let cutTotal = 0;
+  if (details.clothingType !== "Apron") {
+    if (details.cut === "Long Sleeve (+RM2/pc)") cutTotal = 2 * quantity;
+    if (details.cut === "Muslimah (+RM5/pc)") cutTotal = 5 * quantity;
+  }
   const addOns = details.addOns ?? [];
   if (!Array.isArray(addOns)) return null;
 
@@ -427,7 +430,7 @@ function priceClothing(details) {
     addOnTotal += rate * addOnQuantity;
   }
 
-  return basePrice * quantity + extraSizeTotal - kidsSizeDiscount + addOnTotal;
+  return basePrice * quantity + extraSizeTotal - kidsSizeDiscount + cutTotal + addOnTotal;
 }
 
 export function calculateEstimatedPrice(serviceType, details = {}) {

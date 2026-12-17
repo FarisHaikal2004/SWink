@@ -45,8 +45,6 @@ const serviceOptions = [
 
 const standardClothingAddOnTypes = [
   "Collar",
-  "Muslimah",
-  "Long Sleeve",
 ];
 const clothingSizeOptions = [
   "XS",
@@ -111,6 +109,7 @@ function getClothingAddOnTypes(clothingType) {
 const serviceFields = {
   Clothing: [
     { name: "clothingType", label: "Clothing Type", type: "radio", options: ["T-Shirt", "Polo Shirt", "Hoodie", "Sweatshirt", "Jacket", "Jersey", "Apron"] },
+    { name: "cut", label: "Cut / Sleeve", type: "select", options: ["Standard / Short Sleeve (RM0)", "Long Sleeve (+RM2/pc)", "Muslimah (+RM5/pc)"], showWhen: (current) => Boolean(current.clothingType) && current.clothingType !== "Apron" },
     { name: "printingMethod", label: "Printing Method", type: "select", options: ["Sublimation", "DTF Heat Press"] },
     { name: "material", label: "Material", type: "select", optionsFor: (current) => ({
       "T-Shirt": ["Microfiber", "Cotton"],
@@ -257,6 +256,7 @@ function toApiItemDetails(serviceType, details) {
   if (serviceType === "Clothing") {
     if (itemDetails.clothingType === "Apron") {
       delete itemDetails.gsm;
+      delete itemDetails.cut;
       itemDetails.addOns = [];
       delete itemDetails.sizeQuantities;
       delete itemDetails.kidsSizeQuantities;
@@ -630,6 +630,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
       clothingType: option,
       material: undefined,
       gsm: option === "Apron" ? undefined : current.gsm,
+      cut: option === "Apron" ? undefined : current.cut,
       quantity: option === "Apron" ? current.quantity : undefined,
       sizeQuantities: option === "Apron" ? undefined : getClothingSizeQuantities(current.sizeQuantities),
       kidsSizeQuantities: option === "Apron" ? undefined : getKidsSizeQuantities(current.kidsSizeQuantities),
@@ -746,6 +747,13 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
         nextErrors.sizeQuantities = "Enter at least one size quantity.";
       }
       if (details.clothingType !== "Apron") {
+        if (![
+          "Standard / Short Sleeve (RM0)",
+          "Long Sleeve (+RM2/pc)",
+          "Muslimah (+RM5/pc)",
+        ].includes(details.cut)) {
+          nextErrors.cut = "Select a cut / sleeve option.";
+        }
         for (const size of clothingSizeOptions) {
           const value = details.sizeQuantities?.[size];
           if (
@@ -1442,9 +1450,6 @@ function ClothingAddOnBox({
             const sizeError = errors[`addOns.${index}.size`];
             const rate = {
               Collar: "+RM2 per piece",
-              "Extra Size": "+RM2 to RM9 per piece",
-              Muslimah: "+RM5 per piece",
-              "Long Sleeve": "+RM2 per piece",
             }[addOn.type];
 
             return (
