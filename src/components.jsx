@@ -60,6 +60,22 @@ export function TextInput({
   const generatedId = useId();
   const id = providedId || generatedId;
   const Element = as;
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const isPassword = as === "input" && props.type === "password";
+  const input = (
+    <Element
+      {...props}
+      type={isPassword && passwordVisible ? "text" : props.type}
+      id={id}
+      aria-invalid={Boolean(error)}
+      aria-describedby={error || helperText ? `${id}-description` : undefined}
+      className={`${fieldClassName} ${
+        as === "textarea" ? "min-h-28 resize-y" : ""
+      } ${isPassword ? "pr-12" : ""} ${
+        error ? "border-danger" : "border-border"
+      } ${className}`}
+    />
+  );
 
   return (
     <FormFieldWrapper
@@ -69,15 +85,31 @@ export function TextInput({
       helperText={helperText}
       htmlFor={id}
     >
-      <Element
-        {...props}
-        id={id}
-        aria-invalid={Boolean(error)}
-        aria-describedby={error || helperText ? `${id}-description` : undefined}
-        className={`${fieldClassName} ${
-          as === "textarea" ? "min-h-28 resize-y" : ""
-        } ${error ? "border-danger" : "border-border"} ${className}`}
-      />
+      {isPassword ? (
+        <div className="relative">
+          {input}
+          <button
+            type="button"
+            aria-label={passwordVisible ? "Hide password" : "Show password"}
+            aria-pressed={passwordVisible}
+            onClick={() => setPasswordVisible((visible) => !visible)}
+            className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 items-center justify-center rounded-r-lg text-text-muted transition hover:text-text-primary focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            >
+              <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              {!passwordVisible && <path d="m4 4 16 16" />}
+            </svg>
+          </button>
+        </div>
+      ) : input}
     </FormFieldWrapper>
   );
 }
