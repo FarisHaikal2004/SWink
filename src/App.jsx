@@ -1013,7 +1013,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                 </div>
 
                 {serviceType === "Clothing" && details.clothingType !== "Apron" && (
-                  <section className="space-y-4 rounded-xl border border-primary/30 bg-neutral-900/50 p-4 sm:col-span-2">
+                  <section className="space-y-2 rounded-xl border border-primary/30 bg-neutral-900/50 p-3 sm:col-span-2">
                     <div className="flex items-center justify-between gap-3">
                       <h2 className="text-sm font-semibold">Size Quantities</h2>
                       <p className="text-sm font-medium text-primary">
@@ -1023,17 +1023,17 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                     {errors.sizeQuantities && (
                       <p role="alert" className="text-sm text-danger">{errors.sizeQuantities}</p>
                     )}
-                    <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
                       {clothingSizeOptions.map((size) => (
                         <label
                           key={size}
-                          className="grid min-h-11 grid-cols-[minmax(0,1fr)_100px] items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+                          className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-border bg-surface px-2 py-1.5 text-xs"
                         >
                           <span>
                             {size}
                             {clothingExtraSizeRates[size] !== undefined && (
-                              <span className="ml-2 text-xs text-text-muted">
-                                +RM{clothingExtraSizeRates[size]}/pc
+                              <span className="ml-1 text-[10px] text-text-muted">
+                                +RM{clothingExtraSizeRates[size]}
                               </span>
                             )}
                           </span>
@@ -1045,7 +1045,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                             value={details.sizeQuantities?.[size] ?? ""}
                             onChange={(event) => updateClothingSizeQuantity(size, event.target.value)}
                             aria-invalid={Boolean(errors[`sizeQuantities.${size}`])}
-                            className={`min-h-11 w-full rounded-lg border bg-neutral-900 px-3 py-2 text-sm text-text-primary outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 ${
+                            className={`min-h-11 w-14 shrink-0 rounded-lg border bg-neutral-900 px-1 py-1 text-center text-xs text-text-primary outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 ${
                               errors[`sizeQuantities.${size}`] ? "border-danger" : "border-border"
                             }`}
                           />
