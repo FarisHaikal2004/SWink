@@ -2,7 +2,7 @@ import { fetchQuotations } from "./adminApi.js";
 import { Card, EmptyState, PrimaryButton, SecondaryButton } from "./components.jsx";
 import { formatDate } from "./dates.js";
 import LoadState from "./LoadState.jsx";
-import { prioritise, summarise } from "./quotationPriority.js";
+import { summarise } from "./quotationPriority.js";
 import useLoad from "./useLoad.js";
 
 const customerName = ({ name, company }) =>
@@ -30,7 +30,11 @@ export default function AdminHomeTab({ user, onOpenQuotation, onViewAll }) {
   const pendingPayment = quotations.filter(
     (quotation) => quotation.status === "Pending Payment Verification",
   );
-  const queue = prioritise([...pendingPayment, ...pendingQuotations]);
+  const oldestFirst = (left, right) =>
+    String(left.createdAt).localeCompare(String(right.createdAt)) || left.id - right.id;
+  const queue = [...pendingPayment].sort(oldestFirst).concat(
+    [...pendingQuotations].sort(oldestFirst),
+  );
   const [first, ...rest] = queue;
 
   return (
@@ -62,7 +66,7 @@ export default function AdminHomeTab({ user, onOpenQuotation, onViewAll }) {
         <Card className="px-4">
           <EmptyState
             heading="Nothing to prioritise"
-            description="New quotation requests will show up here, with the soonest needed-by date first."
+            description="New quotation requests and payment verifications will show up here."
           />
         </Card>
       ) : (
@@ -88,6 +92,8 @@ export default function AdminHomeTab({ user, onOpenQuotation, onViewAll }) {
                 Delivery: {first.deliveryMethod}
                 {first.deliveryMethod === "Courier"
                   ? ` — ${first.deliveryAddress || "Not provided"}`
+                  : first.deliveryMethod === "Bus"
+                    ? ` — ${first.busTerminal || "Not provided"}`
                   : ""}
               </span>
             )}

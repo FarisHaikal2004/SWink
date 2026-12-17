@@ -34,6 +34,10 @@ export function saveQuotationStatus(id, status) {
   return request(`quotations/${id}/status`, withJson("PATCH", { status }));
 }
 
+export function saveDeliveryFee(id, deliveryFee) {
+  return request(`quotations/${id}/price`, withJson("PATCH", { delivery_fee: deliveryFee }));
+}
+
 export const artworkUrl = (itemId) => `/api/admin/quotation-items/${itemId}/artwork`;
 
 export async function fetchAdmins() {

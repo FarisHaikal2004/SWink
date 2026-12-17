@@ -230,6 +230,7 @@ const customerFieldNames = [
   "phoneNumber",
   "deliveryMethod",
   "deliveryAddress",
+  "busTerminal",
   "remark",
 ];
 const legacyNameCardPaper = {
@@ -449,6 +450,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
     phoneNumber: "",
     deliveryMethod: "",
     deliveryAddress: "",
+    busTerminal: "",
     remark: "",
     ...draft?.customerDetails,
   });
@@ -674,6 +676,12 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
     ) {
       nextErrors.deliveryAddress = "Delivery address is required";
     }
+    if (
+      values.deliveryMethod === "Bus" &&
+      (typeof values.busTerminal !== "string" || !values.busTerminal.trim())
+    ) {
+      nextErrors.busTerminal = "Bus terminal is required";
+    }
     return nextErrors;
   }
 
@@ -857,6 +865,14 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
         ? customerDetails.deliveryAddress.trim()
         : "",
     );
+    formData.append(
+      "busTerminal",
+      customerDetails.deliveryMethod === "Bus"
+        ? customerDetails.busTerminal.trim()
+        : "",
+    );
+    const customerId = new URLSearchParams(location.search).get("customer_id");
+    if (customerId) formData.append("customerId", customerId);
     formData.append("remark", customerDetails.remark.trim());
 
     setSubmitting(true);
@@ -1381,21 +1397,37 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
               </fieldset>
               {customerDetails.deliveryMethod === "Pickup" && (
                 <div className="sm:col-span-2 rounded-xl border border-primary/30 bg-neutral-900 p-4">
-                  <p className="text-sm font-medium">Shop pickup address</p>
+                  <p className="text-sm font-medium">Pickup Address</p>
                   <p className="mt-1 text-sm text-text-secondary">
-                    SW Personalize Signature, [Shop Address], [Opening Hours]
+                    SW Personalize Signature, Lot 26, Jalan Pasir Hor, Kg Telaga Limau Pendek, 15150 Kota Bharu, Kelantan — Open 9am to 9pm everyday.
                   </p>
                   <p className="mt-3 text-sm font-semibold text-primary">
-                    Delivery Fee: RM 0.00
+                    Delivery Fee: RM 0.00 (Pickup)
                   </p>
                 </div>
               )}
               {customerDetails.deliveryMethod === "Bus" && (
-                <div className="sm:col-span-2 rounded-xl border border-border bg-neutral-900 p-4 text-sm">
-                  <p>Bus delivery details will be confirmed by admin.</p>
-                  <p className="mt-1 text-text-muted">
-                    Delivery fee will be set by admin.
-                  </p>
+                <div className="sm:col-span-2">
+                  <TextInput
+                    label="Bus Terminal"
+                    name="busTerminal"
+                    required
+                    placeholder="Enter the bus terminal"
+                    helperText="Delivery fee will be set based on location."
+                    value={customerDetails.busTerminal}
+                    onChange={updateCustomerField}
+                    onBlur={() =>
+                      setCustomerTouched((current) => ({
+                        ...current,
+                        busTerminal: true,
+                      }))
+                    }
+                    error={
+                      customerTouched.busTerminal
+                        ? customerErrors.busTerminal
+                        : undefined
+                    }
+                  />
                 </div>
               )}
               {customerDetails.deliveryMethod === "Courier" && (
@@ -1407,7 +1439,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                     autoComplete="street-address"
                     required
                     placeholder="Enter the delivery address"
-                    helperText="Delivery fee will be set by admin."
+                    helperText="Delivery fee will be set based on location."
                     value={customerDetails.deliveryAddress}
                     onChange={updateCustomerField}
                     onBlur={() =>

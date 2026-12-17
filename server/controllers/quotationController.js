@@ -23,10 +23,13 @@ export async function createQuotation(req, res, next) {
             status,
             delivery_method,
             delivery_address,
+            bus_terminal,
+            item_total,
             delivery_fee,
-            final_total
+            final_total,
+            customer_id
           )
-        VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)
       `,
       [
         req.body.name,
@@ -38,9 +41,21 @@ export async function createQuotation(req, res, next) {
         req.body.deliveryMethod === "Courier"
           ? req.body.deliveryAddress.trim()
           : null,
+        req.body.deliveryMethod === "Bus"
+          ? req.body.busTerminal.trim()
+          : null,
+        req.cart.reduce((total, item) => {
+          const price = Number(item.item_details?.estimated_price);
+          return total + (Number.isFinite(price) ? price : 0);
+        }, 0),
+        req.body.customerId ? Number(req.body.customerId) : null,
       ],
     );
     quotationId = quotation.insertId;
+    await connection.execute(
+      "INSERT INTO quotation_status_history (quotation_id, status, changed_by) VALUES (?, ?, ?)",
+      [quotationId, "Quotation Requested", "Customer"],
+    );
 
     for (const [index, item] of req.cart.entries()) {
       const file = files[index];

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { artworkUrl, fetchQuotations, saveQuotationStatus } from "./adminApi.js";
-import { Card, EmptyState, SecondaryButton, SelectDropdown, StatusBadge } from "./components.jsx";
+import { artworkUrl, fetchQuotations, saveDeliveryFee, saveQuotationStatus } from "./adminApi.js";
+import { Card, DestructiveButton, EmptyState, PrimaryButton, SecondaryButton, SelectDropdown, StatusBadge, TextInput } from "./components.jsx";
 import { formatDate } from "./dates.js";
 import LoadState from "./LoadState.jsx";
 import { badgeFor, isOpen, statusOptions, summarise } from "./quotationPriority.js";
@@ -131,19 +131,27 @@ function QuotationDetails({ quotation }) {
   );
 }
 
-function QuotationCard({ quotation, focused, onStatusSaved }) {
+function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
   const [showDetails, setShowDetails] = useState(focused);
   const [saving, setSaving] = useState(false);
+  const [savingFee, setSavingFee] = useState(false);
   const [error, setError] = useState("");
+  const [fee, setFee] = useState(
+    quotation.deliveryFee === null || quotation.deliveryFee === undefined
+      ? ""
+      : String(quotation.deliveryFee),
+  );
   const cardRef = useRef(null);
   const known = statusOptions.some((option) => option.value === quotation.status);
+  const itemTotal = Number(quotation.itemTotal || 0);
+  const deliveryFee = Number(quotation.deliveryFee || 0);
+  const totalPrice = Number.isFinite(itemTotal) && Number.isFinite(deliveryFee)
+    ? itemTotal + deliveryFee
+    : null;
+  const formatMoney = (value) =>
+    new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(Number(value || 0));
 
-  useEffect(() => {
-    if (focused) cardRef.current?.scrollIntoView({ block: "start" });
-  }, [focused]);
-
-  async function changeStatus(event) {
-    const status = event.target.value;
+  async function setStatus(status) {
     setSaving(true);
     setError("");
     try {
@@ -154,6 +162,32 @@ function QuotationCard({ quotation, focused, onStatusSaved }) {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function saveFee() {
+    const amount = Number(fee);
+    if (!Number.isFinite(amount) || amount < 0) {
+      setError("Enter a valid delivery fee.");
+      return;
+    }
+    setSavingFee(true);
+    setError("");
+    try {
+      await saveDeliveryFee(quotation.id, amount);
+      onFeeSaved(quotation.id, amount);
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setSavingFee(false);
+    }
+  }
+
+  useEffect(() => {
+    if (focused) cardRef.current?.scrollIntoView({ block: "start" });
+  }, [focused]);
+
+  async function changeStatus(event) {
+    await setStatus(event.target.value);
   }
 
   return (
@@ -185,7 +219,11 @@ function QuotationCard({ quotation, focused, onStatusSaved }) {
             error={error}
             options={[
               ...(known ? [] : [{ value: quotation.status, label: quotation.status, disabled: true }]),
-              ...statusOptions.map(({ value }) => ({ value, label: value })),
+              ...(["In Production", "Tailoring", "Printing", "Finishing", "Ready", "Completed"].includes(quotation.status)
+                ? [
+                    ...["In Production", "Tailoring", "Printing", "Finishing", "Ready", "Completed", "Cancelled"].map((value) => ({ value, label: value })),
+                  ]
+                : statusOptions.map(({ value }) => ({ value, label: value }))),
             ]}
           />
         </div>
@@ -194,7 +232,78 @@ function QuotationCard({ quotation, focused, onStatusSaved }) {
         </SecondaryButton>
       </div>
 
+      <div className="mt-4 rounded-xl border border-border bg-neutral-900 p-4 text-sm">
+        {quotation.deliveryMethod === "Pickup" && (
+          <>
+            <p>Delivery Method: Pickup — Lot 26, Jalan Pasir Hor, Kg Telaga Limau Pendek, 15150 Kota Bharu, Kelantan (Open 9am–9pm everyday)</p>
+            <p className="mt-1 font-semibold">Delivery Fee: RM 0.00</p>
+          </>
+        )}
+        {quotation.deliveryMethod === "Courier" && (
+          <>
+            <p>Delivery Method: Courier</p>
+            <p className="mt-1">Delivery Address: {quotation.deliveryAddress || "Not provided"}</p>
+          </>
+        )}
+        {quotation.deliveryMethod === "Bus" && (
+          <>
+            <p>Delivery Method: Bus</p>
+            <p className="mt-1">Bus Terminal: {quotation.busTerminal || "Not provided"}</p>
+          </>
+        )}
+
+        {["Bus", "Courier"].includes(quotation.deliveryMethod) ? (
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="sm:w-52">
+              <TextInput
+                label="Delivery Fee"
+                type="number"
+                min="0"
+                step="0.01"
+                value={fee}
+                onChange={(event) => setFee(event.target.value)}
+              />
+            </div>
+            <PrimaryButton loading={savingFee} onClick={saveFee}>Save Delivery Fee</PrimaryButton>
+          </div>
+        ) : null}
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          <p>Item Total: <strong>{formatMoney(itemTotal)}</strong></p>
+          <p>Delivery Fee: <strong>{formatMoney(quotation.deliveryMethod === "Pickup" ? 0 : deliveryFee)}</strong></p>
+          <p>Total Price: <strong className="text-primary">{formatMoney(totalPrice ?? 0)}</strong></p>
+        </div>
+      </div>
+
+      {quotation.status === "Quotation Requested" && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <PrimaryButton disabled={saving || (["Bus", "Courier"].includes(quotation.deliveryMethod) && quotation.deliveryFee === null)} onClick={() => setStatus("Approved")}>
+            Approve
+          </PrimaryButton>
+          <DestructiveButton disabled={saving} onClick={() => setStatus("Rejected")}>Reject</DestructiveButton>
+        </div>
+      )}
+      {quotation.status === "Pending Payment Verification" && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <PrimaryButton disabled={saving} onClick={() => setStatus("In Production")}>Confirm Payment</PrimaryButton>
+          <DestructiveButton disabled={saving} onClick={() => setStatus("Payment Rejected")}>Reject Payment</DestructiveButton>
+        </div>
+      )}
+
       {showDetails && <QuotationDetails quotation={quotation} />}
+      {showDetails && quotation.statusHistory?.length > 0 && (
+        <div className="mt-4 border-t border-border pt-4">
+          <h4 className="text-sm font-semibold">Status History</h4>
+          <ol className="mt-3 space-y-2">
+            {[...quotation.statusHistory].reverse().map((entry) => (
+              <li key={entry.id} className="text-sm text-text-secondary">
+                <span className="font-medium text-text-primary">{entry.status}</span>
+                <span className="ml-2">{formatDate(entry.changedAt)}</span>
+                {entry.changedBy && <span className="ml-2 text-xs text-text-muted">by {entry.changedBy}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
     </Card>
   );
 }
@@ -212,6 +321,20 @@ export default function AdminQuotationsTab({ focusId }) {
   function saveStatus(id, status) {
     setData((current) =>
       current.map((quotation) => (quotation.id === id ? { ...quotation, status } : quotation)),
+    );
+  }
+
+  function saveFee(id, fee) {
+    setData((current) =>
+      current.map((quotation) =>
+        quotation.id === id
+          ? {
+              ...quotation,
+              deliveryFee: fee,
+              finalTotal: Number(quotation.itemTotal || 0) + fee,
+            }
+          : quotation,
+      ),
     );
   }
 
@@ -250,6 +373,7 @@ export default function AdminQuotationsTab({ focusId }) {
             quotation={quotation}
             focused={quotation.id === focusId}
             onStatusSaved={saveStatus}
+            onFeeSaved={saveFee}
           />
         ))
       )}

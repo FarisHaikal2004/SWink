@@ -337,6 +337,38 @@ function QuotationDetailsModal({ quotationId, customerId, onClose }) {
                 {quotation.status}
               </StatusBadge>
             </div>
+            <Card className="mb-4 p-4">
+              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-text-muted">Delivery Method</dt>
+                  <dd className="text-text-primary">{quotation.delivery_method || "Not provided"}</dd>
+                </div>
+                {quotation.delivery_method === "Courier" && (
+                  <div>
+                    <dt className="text-text-muted">Delivery Address</dt>
+                    <dd className="whitespace-pre-wrap text-text-primary">{quotation.delivery_address || "Not provided"}</dd>
+                  </div>
+                )}
+                {quotation.delivery_method === "Bus" && (
+                  <div>
+                    <dt className="text-text-muted">Bus Terminal</dt>
+                    <dd className="text-text-primary">{quotation.bus_terminal || "Not provided"}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-text-muted">Item Total</dt>
+                  <dd className="font-semibold">{formatPrice(quotation.item_total)}</dd>
+                </div>
+                <div>
+                  <dt className="text-text-muted">Delivery Fee</dt>
+                  <dd className="font-semibold">{formatPrice(quotation.delivery_fee)}</dd>
+                </div>
+                <div>
+                  <dt className="text-text-muted">Total Price</dt>
+                  <dd className="font-semibold text-primary">{formatPrice(quotation.final_total)}</dd>
+                </div>
+              </dl>
+            </Card>
             {quotation.items.length === 0 ? (
               <p className="text-sm text-text-muted">No items were found.</p>
             ) : (

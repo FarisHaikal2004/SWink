@@ -111,6 +111,17 @@ const customerValidators = [
     .trim()
     .notEmpty()
     .withMessage("Delivery address is required"),
+  body("busTerminal")
+    .if(body("deliveryMethod").equals("Bus"))
+    .exists({ values: "undefined" })
+    .withMessage("Bus terminal is required")
+    .bail()
+    .isString()
+    .withMessage("Bus terminal must be text")
+    .bail()
+    .trim()
+    .notEmpty()
+    .withMessage("Bus terminal is required"),
   body("name")
     .exists({ values: "undefined" })
     .withMessage("Name is required")

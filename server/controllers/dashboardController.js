@@ -39,12 +39,22 @@ export async function getCustomerQuotations(req, res, next) {
           q.quotation_id,
           q.created_at AS date_submitted,
           q.status,
+          q.delivery_method,
+          q.delivery_address,
+          q.bus_terminal,
+          q.item_total,
+          q.delivery_fee,
+          q.final_total,
+          q.payment_status,
+          q.payment_receipt_path,
           COUNT(DISTINCT qi.item_id) AS total_items
         FROM quotations AS q
         LEFT JOIN quotation_items AS qi
           ON qi.quotation_id = q.quotation_id
         WHERE q.customer_id = ?
-        GROUP BY q.quotation_id, q.created_at, q.status
+        GROUP BY q.quotation_id, q.created_at, q.status, q.delivery_method,
+                 q.delivery_address, q.bus_terminal, q.item_total, q.delivery_fee,
+                 q.final_total, q.payment_status, q.payment_receipt_path
         ORDER BY q.created_at DESC
       `,
       [customerId],
@@ -71,6 +81,14 @@ export async function getCustomerQuotationDetails(req, res, next) {
           q.quotation_id,
           q.created_at AS date_submitted,
           q.status,
+          q.delivery_method,
+          q.delivery_address,
+          q.bus_terminal,
+          q.item_total,
+          q.delivery_fee,
+          q.final_total,
+          q.payment_status,
+          q.payment_receipt_path,
           qi.item_id,
           qi.service_type,
           qi.item_details,
@@ -125,6 +143,14 @@ export async function getCustomerQuotationDetails(req, res, next) {
       quotation_id: firstRow.quotation_id,
       date_submitted: firstRow.date_submitted,
       status: firstRow.status,
+      delivery_method: firstRow.delivery_method,
+      delivery_address: firstRow.delivery_address,
+      bus_terminal: firstRow.bus_terminal,
+      item_total: firstRow.item_total,
+      delivery_fee: firstRow.delivery_fee,
+      final_total: firstRow.final_total,
+      payment_status: firstRow.payment_status,
+      payment_receipt_path: firstRow.payment_receipt_path,
       items: [...itemsById.values()],
     });
   } catch (error) {

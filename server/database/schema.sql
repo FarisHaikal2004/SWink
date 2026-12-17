@@ -11,8 +11,13 @@ CREATE TABLE IF NOT EXISTS quotations (
   needed_by DATE NULL,
   delivery_method VARCHAR(50) NULL,
   delivery_address TEXT NULL,
+  bus_terminal VARCHAR(255) NULL,
+  item_total DECIMAL(10,2) NULL,
   delivery_fee DECIMAL(10,2) NULL,
   final_total DECIMAL(10,2) NULL,
+  payment_status VARCHAR(50) NULL,
+  payment_receipt_path VARCHAR(512) NULL,
+  receipt_uploaded_at DATETIME NULL,
   status VARCHAR(50) NOT NULL DEFAULT 'Quotation Requested',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (quotation_id)
@@ -91,6 +96,22 @@ PREPARE add_delivery_address_stmt FROM @add_delivery_address_sql;
 EXECUTE add_delivery_address_stmt;
 DEALLOCATE PREPARE add_delivery_address_stmt;
 
+SET @bus_terminal_column_exists := (
+  SELECT COUNT(*)
+  FROM information_schema.columns
+  WHERE table_schema = DATABASE()
+    AND table_name = 'quotations'
+    AND column_name = 'bus_terminal'
+);
+SET @add_bus_terminal_sql := IF(
+  @bus_terminal_column_exists = 0,
+  'ALTER TABLE quotations ADD COLUMN bus_terminal VARCHAR(255) NULL',
+  'SELECT 1'
+);
+PREPARE add_bus_terminal_stmt FROM @add_bus_terminal_sql;
+EXECUTE add_bus_terminal_stmt;
+DEALLOCATE PREPARE add_bus_terminal_stmt;
+
 SET @delivery_fee_column_exists := (
   SELECT COUNT(*)
   FROM information_schema.columns
@@ -122,6 +143,19 @@ SET @add_final_total_sql := IF(
 PREPARE add_final_total_stmt FROM @add_final_total_sql;
 EXECUTE add_final_total_stmt;
 DEALLOCATE PREPARE add_final_total_stmt;
+
+CREATE TABLE IF NOT EXISTS quotation_status_history (
+  history_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  quotation_id INT UNSIGNED NOT NULL,
+  status VARCHAR(50) NOT NULL,
+  changed_by VARCHAR(255) NULL,
+  changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (history_id),
+  KEY idx_status_history_quotation_id (quotation_id),
+  CONSTRAINT fk_status_history_quotation
+    FOREIGN KEY (quotation_id) REFERENCES quotations (quotation_id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS quotation_items (
   item_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
