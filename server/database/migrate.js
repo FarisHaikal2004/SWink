@@ -13,6 +13,8 @@ export async function addMissingColumns() {
     ["payment_status", "VARCHAR(50) NULL"],
     ["payment_receipt_path", "VARCHAR(512) NULL"],
     ["receipt_uploaded_at", "DATETIME NULL"],
+    ["reject_reason", "TEXT NULL"],
+    ["payment_reject_reason", "TEXT NULL"],
   ];
 
   for (const [name, definition] of columns) {
@@ -23,19 +25,20 @@ export async function addMissingColumns() {
       if (error.code !== "ER_DUP_FIELDNAME") throw error;
     }
 
-    await pool.execute(`
-      CREATE TABLE IF NOT EXISTS quotation_status_history (
-        history_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-        quotation_id INT UNSIGNED NOT NULL,
-        status VARCHAR(50) NOT NULL,
-        changed_by VARCHAR(255) NULL,
-        changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        PRIMARY KEY (history_id),
-        KEY idx_status_history_quotation_id (quotation_id),
-        CONSTRAINT fk_status_history_quotation
-          FOREIGN KEY (quotation_id) REFERENCES quotations (quotation_id)
-          ON DELETE CASCADE
-      ) ENGINE=InnoDB
-    `);
   }
+
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS quotation_status_history (
+      history_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      quotation_id INT UNSIGNED NOT NULL,
+      status VARCHAR(50) NOT NULL,
+      changed_by VARCHAR(255) NULL,
+      changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (history_id),
+      KEY idx_status_history_quotation_id (quotation_id),
+      CONSTRAINT fk_status_history_quotation
+        FOREIGN KEY (quotation_id) REFERENCES quotations (quotation_id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB
+  `);
 }

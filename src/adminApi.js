@@ -30,8 +30,14 @@ export async function fetchQuotations() {
   return (await request("quotations")).quotations;
 }
 
-export function saveQuotationStatus(id, status) {
-  return request(`quotations/${id}/status`, withJson("PATCH", { status }));
+export function saveQuotationStatus(id, status, rejectReason) {
+  return request(
+    `quotations/${id}/status`,
+    withJson("PATCH", {
+      status,
+      ...(rejectReason === undefined ? {} : { reject_reason: rejectReason }),
+    }),
+  );
 }
 
 export function saveDeliveryFee(id, deliveryFee) {

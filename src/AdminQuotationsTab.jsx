@@ -136,6 +136,9 @@ function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
   const [saving, setSaving] = useState(false);
   const [savingFee, setSavingFee] = useState(false);
   const [error, setError] = useState("");
+  const [rejectStatus, setRejectStatus] = useState("");
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectError, setRejectError] = useState("");
   const [fee, setFee] = useState(
     quotation.deliveryFee === null || quotation.deliveryFee === undefined
       ? ""
@@ -143,20 +146,43 @@ function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
   );
   const cardRef = useRef(null);
   const known = statusOptions.some((option) => option.value === quotation.status);
-  const itemTotal = Number(quotation.itemTotal || 0);
+  const estimatedItemTotal = quotation.items.reduce((sum, item) => {
+    const price = Number(item.details?.estimated_price ?? item.details?.Estimated_price);
+    return sum + (Number.isFinite(price) ? price : 0);
+  }, 0);
+  const hasItemEstimates = quotation.items.some((item) => {
+    const price = item.details?.estimated_price ?? item.details?.Estimated_price;
+    return price !== undefined && price !== null && price !== "" && Number.isFinite(Number(price));
+  });
+  const itemTotal = hasItemEstimates
+    ? estimatedItemTotal
+    : Number(quotation.item_total ?? quotation.itemTotal ?? 0);
   const deliveryFee = Number(quotation.deliveryFee || 0);
-  const totalPrice = Number.isFinite(itemTotal) && Number.isFinite(deliveryFee)
-    ? itemTotal + deliveryFee
+  const enteredFee = fee.trim() === "" ? null : Number(fee);
+  const displayedFee = enteredFee !== null && Number.isFinite(enteredFee) && enteredFee >= 0
+    ? enteredFee
+    : deliveryFee;
+  const totalPrice = Number.isFinite(itemTotal) && Number.isFinite(displayedFee)
+    ? itemTotal + displayedFee
     : null;
   const formatMoney = (value) =>
     new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(Number(value || 0));
 
-  async function setStatus(status) {
+  function requestRejection(status) {
+    setRejectStatus(status);
+    setRejectReason("");
+    setRejectError("");
+  }
+
+  async function setStatus(status, reason) {
     setSaving(true);
     setError("");
     try {
-      await saveQuotationStatus(quotation.id, status);
-      onStatusSaved(quotation.id, status);
+      await saveQuotationStatus(quotation.id, status, reason);
+      onStatusSaved(quotation.id, status, reason);
+      setRejectStatus("");
+      setRejectReason("");
+      setRejectError("");
     } catch (saveError) {
       setError(saveError.message);
     } finally {
@@ -166,15 +192,15 @@ function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
 
   async function saveFee() {
     const amount = Number(fee);
-    if (!Number.isFinite(amount) || amount < 0) {
+    if (fee.trim() === "" || !Number.isFinite(amount) || amount < 0) {
       setError("Enter a valid delivery fee.");
       return;
     }
     setSavingFee(true);
     setError("");
     try {
-      await saveDeliveryFee(quotation.id, amount);
-      onFeeSaved(quotation.id, amount);
+      const savedPrice = await saveDeliveryFee(quotation.id, amount);
+      onFeeSaved(quotation.id, amount, savedPrice.item_total, savedPrice.final_total);
     } catch (saveError) {
       setError(saveError.message);
     } finally {
@@ -187,7 +213,22 @@ function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
   }, [focused]);
 
   async function changeStatus(event) {
-    await setStatus(event.target.value);
+    const status = event.target.value;
+    if (status === "Rejected" || status === "Payment Rejected") {
+      requestRejection(status);
+      return;
+    }
+    await setStatus(status);
+  }
+
+  async function submitRejection(event) {
+    event.preventDefault();
+    const reason = rejectReason.trim();
+    if (!reason) {
+      setRejectError("Please enter a rejection remark.");
+      return;
+    }
+    await setStatus(rejectStatus, reason);
   }
 
   return (
@@ -260,6 +301,7 @@ function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
                 type="number"
                 min="0"
                 step="0.01"
+                required
                 value={fee}
                 onChange={(event) => setFee(event.target.value)}
               />
@@ -269,23 +311,56 @@ function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
         ) : null}
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <p>Item Total: <strong>{formatMoney(itemTotal)}</strong></p>
-          <p>Delivery Fee: <strong>{formatMoney(quotation.deliveryMethod === "Pickup" ? 0 : deliveryFee)}</strong></p>
+          <p>Delivery Fee: <strong>{formatMoney(quotation.deliveryMethod === "Pickup" ? 0 : displayedFee)}</strong></p>
           <p>Total Price: <strong className="text-primary">{formatMoney(totalPrice ?? 0)}</strong></p>
         </div>
       </div>
 
       {quotation.status === "Quotation Requested" && (
         <div className="mt-4 flex flex-wrap gap-2">
-          <PrimaryButton disabled={saving || (["Bus", "Courier"].includes(quotation.deliveryMethod) && quotation.deliveryFee === null)} onClick={() => setStatus("Approved")}>
+          <PrimaryButton disabled={saving || (["Bus", "Courier"].includes(quotation.deliveryMethod) && (quotation.deliveryFee === null || quotation.deliveryFee === undefined))} onClick={() => setStatus("Approved")}>
             Approve
           </PrimaryButton>
-          <DestructiveButton disabled={saving} onClick={() => setStatus("Rejected")}>Reject</DestructiveButton>
+          <DestructiveButton disabled={saving} onClick={() => requestRejection("Rejected")}>Reject</DestructiveButton>
         </div>
       )}
       {quotation.status === "Pending Payment Verification" && (
         <div className="mt-4 flex flex-wrap gap-2">
           <PrimaryButton disabled={saving} onClick={() => setStatus("In Production")}>Confirm Payment</PrimaryButton>
-          <DestructiveButton disabled={saving} onClick={() => setStatus("Payment Rejected")}>Reject Payment</DestructiveButton>
+          <DestructiveButton disabled={saving} onClick={() => requestRejection("Payment Rejected")}>Reject Payment</DestructiveButton>
+        </div>
+      )}
+
+      {rejectStatus && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`reject-heading-${quotation.id}`}
+            className="w-full max-w-lg rounded-2xl border border-border bg-surface p-5 shadow-2xl"
+          >
+          <form onSubmit={submitRejection} noValidate>
+            <h4 id={`reject-heading-${quotation.id}`} className="mb-3 font-semibold">
+              {rejectStatus === "Rejected" ? "Reject Quotation" : "Reject Payment Receipt"}
+            </h4>
+            <TextInput
+              label="Rejection Remark"
+              as="textarea"
+              required
+              value={rejectReason}
+              onChange={(event) => {
+                setRejectReason(event.target.value);
+                if (rejectError) setRejectError("");
+              }}
+              error={rejectError}
+              placeholder="Enter the reason for rejection"
+            />
+            <div className="mt-3 flex flex-wrap gap-2">
+              <DestructiveButton type="submit" loading={saving}>Submit Rejection</DestructiveButton>
+              <SecondaryButton type="button" disabled={saving} onClick={() => setRejectStatus("")}>Cancel</SecondaryButton>
+            </div>
+          </form>
+          </section>
         </div>
       )}
 
@@ -318,20 +393,34 @@ export default function AdminQuotationsTab({ focusId }) {
       filter === "all" || (filter === "open" ? isOpen(quotation) : quotation.status === filter),
   );
 
-  function saveStatus(id, status) {
+  function saveStatus(id, status, reason) {
     setData((current) =>
-      current.map((quotation) => (quotation.id === id ? { ...quotation, status } : quotation)),
+      current.map((quotation) =>
+        quotation.id === id
+          ? {
+              ...quotation,
+              status,
+              ...(status === "Rejected" ? { rejectReason: reason } : {}),
+              ...(status === "Payment Rejected"
+                ? { paymentStatus: "Rejected", paymentRejectReason: reason }
+                : {}),
+              ...(status === "In Production" ? { paymentStatus: "Paid" } : {}),
+            }
+          : quotation,
+      ),
     );
   }
 
-  function saveFee(id, fee) {
+  function saveFee(id, fee, itemTotal, finalTotal) {
     setData((current) =>
       current.map((quotation) =>
         quotation.id === id
           ? {
               ...quotation,
               deliveryFee: fee,
-              finalTotal: Number(quotation.itemTotal || 0) + fee,
+              itemTotal: Number(itemTotal ?? quotation.item_total ?? quotation.itemTotal ?? 0),
+              item_total: Number(itemTotal ?? quotation.item_total ?? quotation.itemTotal ?? 0),
+              finalTotal: Number(finalTotal ?? (Number(itemTotal ?? quotation.item_total ?? quotation.itemTotal ?? 0) + fee)),
             }
           : quotation,
       ),

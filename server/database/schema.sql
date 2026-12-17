@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS quotations (
   payment_status VARCHAR(50) NULL,
   payment_receipt_path VARCHAR(512) NULL,
   receipt_uploaded_at DATETIME NULL,
+  reject_reason TEXT NULL,
+  payment_reject_reason TEXT NULL,
   status VARCHAR(50) NOT NULL DEFAULT 'Quotation Requested',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (quotation_id)
