@@ -11,17 +11,17 @@ const label = (name) => name.replace(/([A-Z])/g, " $1");
 function QuotationDetails({ quotation }) {
   return (
     <div className="mt-4 space-y-4 border-t border-border pt-4 text-sm">
-      <dl className="space-y-2">
-        <div>
-          <dt className="text-text-muted">Phone</dt>
+      <dl className="grid gap-3 sm:grid-cols-2">
+        <div className="min-w-0">
+          <dt className="text-xs text-text-muted">Phone</dt>
           <dd>
-            <a href={`tel:${quotation.phone}`} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">
+            <a href={`tel:${quotation.phone}`} className="inline-flex min-h-11 items-center break-words text-primary underline underline-offset-4">
               {quotation.phone || "Not given"}
             </a>
           </dd>
         </div>
-        <div>
-          <dt className="text-text-muted">Address</dt>
+        <div className="min-w-0">
+          <dt className="text-xs text-text-muted">Address</dt>
           <dd className="whitespace-pre-wrap break-words">{quotation.address || "Not given"}</dd>
         </div>
         {quotation.items.length === 0 && quotation.legacyItems && (
@@ -39,13 +39,17 @@ function QuotationDetails({ quotation }) {
       </dl>
 
       {quotation.items.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+        <div className="mt-2 overflow-x-auto border-t border-border pt-4">
+          <div className="min-w-[640px] rounded-lg border border-border sm:min-w-0">
+          <table className="w-full table-fixed border-collapse text-left text-xs">
             <thead className="bg-neutral-900 text-text-secondary">
               <tr>
-                {["#", "Service / Item", "Specifications", "Qty", "Estimated Price", "Artwork"].map((heading) => (
-                  <th key={heading} className="border-b border-border px-2 py-2 font-semibold">{heading}</th>
-                ))}
+                <th className="w-[5%] border-b border-border px-3 py-2.5 font-semibold">#</th>
+                <th className="w-[16%] border-b border-border px-3 py-2.5 font-semibold">Service / Item</th>
+                <th className="w-[39%] border-b border-border px-3 py-2.5 font-semibold">Specs</th>
+                <th className="w-[8%] border-b border-border px-3 py-2.5 font-semibold">Qty</th>
+                <th className="w-[17%] border-b border-border px-3 py-2.5 font-semibold">Estimated Price</th>
+                <th className="w-[15%] border-b border-border px-3 py-2.5 font-semibold">Artwork</th>
               </tr>
             </thead>
             <tbody>
@@ -64,11 +68,11 @@ function QuotationDetails({ quotation }) {
 
                 return (
                   <tr key={item.id} className="text-text-secondary even:bg-neutral-900/40">
-                    <td className="border-b border-border px-2 py-2 align-top">{index + 1}</td>
-                    <td className="border-b border-border px-2 py-2 align-top font-medium text-text-primary">
+                    <td className="break-words border-b border-border px-3 py-2.5 align-middle">{index + 1}</td>
+                    <td className="break-words border-b border-border px-3 py-2.5 align-middle font-medium text-text-primary">
                       {item.serviceType}
                     </td>
-                    <td className="max-w-md border-b border-border px-2 py-2 align-top">
+                    <td className="break-words border-b border-border px-3 py-2.5 align-middle">
                       <dl className="space-y-1">
                         {specifications.map(([name, value]) => {
                           let displayValue;
@@ -100,13 +104,13 @@ function QuotationDetails({ quotation }) {
                         })}
                       </dl>
                     </td>
-                    <td className="border-b border-border px-2 py-2 align-top">{item.quantity ?? details.quantity ?? "—"}</td>
-                    <td className="whitespace-nowrap border-b border-border px-2 py-2 align-top">
+                    <td className="break-words border-b border-border px-3 py-2.5 align-middle">{item.quantity ?? details.quantity ?? "—"}</td>
+                    <td className="break-words border-b border-border px-3 py-2.5 align-middle">
                       {priceValue !== null && priceValue !== "" && Number.isFinite(price)
                         ? new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(price)
                         : "Price on request"}
                     </td>
-                    <td className="border-b border-border px-2 py-2 align-top">
+                    <td className="break-words border-b border-border px-3 py-2.5 align-middle">
                       <a
                         href={artworkUrl(item.id)}
                         download
@@ -120,6 +124,7 @@ function QuotationDetails({ quotation }) {
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>
@@ -156,22 +161,22 @@ function QuotationCard({ quotation, focused, onStatusSaved }) {
     <Card ref={cardRef} className={`p-4 sm:p-5 ${focused ? "border-primary!" : ""}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="break-words font-semibold">
+          <h3 className="break-words text-lg font-semibold">
             #{quotation.id} {quotation.name || "Unnamed customer"}
           </h3>
           {quotation.company && (
             <p className="break-words text-sm text-text-secondary">{quotation.company}</p>
           )}
+          <p className="mt-1 break-words text-sm text-text-secondary">{summarise(quotation)}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-text-muted">
+            <span>Submitted {formatDate(quotation.createdAt)}</span>
+            <span aria-hidden="true">·</span>
+            <span>Needed by: {quotation.neededBy ? formatDate(quotation.neededBy) : "None"}</span>
+            {due && quotation.neededBy && <span className={`font-semibold ${due.tone}`}>{due.label}</span>}
+          </p>
         </div>
         <StatusBadge status={badgeFor(quotation.status)}>{quotation.status}</StatusBadge>
       </div>
-
-      <p className="mt-2 break-words text-sm text-text-secondary">{summarise(quotation)}</p>
-      <p className="mt-2 text-sm">
-        {quotation.neededBy ? `Needed by ${formatDate(quotation.neededBy)}` : "No needed-by date"}
-        {due && quotation.neededBy && <span className={`ml-2 font-semibold ${due.tone}`}>{due.label}</span>}
-      </p>
-      <p className="mt-1 text-xs text-text-muted">Submitted {formatDate(quotation.createdAt)}</p>
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="sm:w-60">

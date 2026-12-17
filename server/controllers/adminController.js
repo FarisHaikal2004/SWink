@@ -18,7 +18,7 @@ const readId = (value) => (/^[1-9]\d{0,9}$/.test(value) ? Number(value) : null);
 
 export async function listQuotations(req, res) {
   const [quotations] = await pool.execute(`
-    SELECT quotation_id AS id, name, company, contact_number AS phone, address, remark,
+    SELECT quotation_id AS id, name, company, contact_number AS phone, delivery_address AS address, remark,
            status, DATE_FORMAT(needed_by, '%Y-%m-%d') AS neededBy, created_at AS createdAt,
            product AS legacyProduct, quantity AS legacyQuantity, items AS legacyItems
     FROM quotations
