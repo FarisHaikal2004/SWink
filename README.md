@@ -12,12 +12,13 @@ It listens on port `3000` by default. `POST /api/quotations` accepts
 has `service_type`, `item_details`, and an optional `quantity` (items whose
 service does not ask for quantity store `NULL`). Attach one `artwork` file for
 each cart item; files are associated with items in array order. JPEG, PNG, PDF,
-and PostScript files are accepted up to 300 MB each. Include `name`,
-`phoneNumber`, and `address`; `company` and `remark` are optional. The
-quotation and all its items are saved in one database transaction. A
-`neededBy` date (`YYYY-MM-DD`, not in the past) is also required. Successful
-requests return the new `quotation_id`. Legacy quotation columns are retained
-as nullable for existing database compatibility.
+and PostScript files are accepted up to 300 MB each. Include `name` and
+`phoneNumber`; `company` and `remark` are optional. A `deliveryMethod`
+(`Pickup`, `Bus`, or `Courier`) is required; Courier requests also require a
+`deliveryAddress`. Delivery fees and final totals are left `NULL` for admin
+follow-up. The quotation and all its items are saved in one database
+transaction. Successful requests return the new `quotation_id`. Legacy
+quotation columns are retained as nullable for existing database compatibility.
 
 ## Customer dashboard API
 

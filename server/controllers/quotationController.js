@@ -15,17 +15,29 @@ export async function createQuotation(req, res, next) {
     const [quotation] = await connection.execute(
       `
         INSERT INTO quotations
-          (name, company, contact_number, address, remark, status, needed_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+          (
+            name,
+            company,
+            contact_number,
+            remark,
+            status,
+            delivery_method,
+            delivery_address,
+            delivery_fee,
+            final_total
+          )
+        VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)
       `,
       [
         req.body.name,
         req.body.company || null,
         req.body.phoneNumber,
-        req.body.address,
         req.body.remark || null,
         "Quotation Requested",
-        req.body.neededBy,
+        req.body.deliveryMethod,
+        req.body.deliveryMethod === "Courier"
+          ? req.body.deliveryAddress.trim()
+          : null,
       ],
     );
     quotationId = quotation.insertId;

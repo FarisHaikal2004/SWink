@@ -9,6 +9,10 @@ CREATE TABLE IF NOT EXISTS quotations (
   items TEXT NULL,
   remark TEXT NULL,
   needed_by DATE NULL,
+  delivery_method VARCHAR(50) NULL,
+  delivery_address TEXT NULL,
+  delivery_fee DECIMAL(10,2) NULL,
+  final_total DECIMAL(10,2) NULL,
   status VARCHAR(50) NOT NULL DEFAULT 'Quotation Requested',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (quotation_id)
@@ -54,6 +58,70 @@ SET @add_needed_by_sql := IF(
 PREPARE add_needed_by_stmt FROM @add_needed_by_sql;
 EXECUTE add_needed_by_stmt;
 DEALLOCATE PREPARE add_needed_by_stmt;
+
+SET @delivery_method_column_exists := (
+  SELECT COUNT(*)
+  FROM information_schema.columns
+  WHERE table_schema = DATABASE()
+    AND table_name = 'quotations'
+    AND column_name = 'delivery_method'
+);
+SET @add_delivery_method_sql := IF(
+  @delivery_method_column_exists = 0,
+  'ALTER TABLE quotations ADD COLUMN delivery_method VARCHAR(50) NULL',
+  'SELECT 1'
+);
+PREPARE add_delivery_method_stmt FROM @add_delivery_method_sql;
+EXECUTE add_delivery_method_stmt;
+DEALLOCATE PREPARE add_delivery_method_stmt;
+
+SET @delivery_address_column_exists := (
+  SELECT COUNT(*)
+  FROM information_schema.columns
+  WHERE table_schema = DATABASE()
+    AND table_name = 'quotations'
+    AND column_name = 'delivery_address'
+);
+SET @add_delivery_address_sql := IF(
+  @delivery_address_column_exists = 0,
+  'ALTER TABLE quotations ADD COLUMN delivery_address TEXT NULL',
+  'SELECT 1'
+);
+PREPARE add_delivery_address_stmt FROM @add_delivery_address_sql;
+EXECUTE add_delivery_address_stmt;
+DEALLOCATE PREPARE add_delivery_address_stmt;
+
+SET @delivery_fee_column_exists := (
+  SELECT COUNT(*)
+  FROM information_schema.columns
+  WHERE table_schema = DATABASE()
+    AND table_name = 'quotations'
+    AND column_name = 'delivery_fee'
+);
+SET @add_delivery_fee_sql := IF(
+  @delivery_fee_column_exists = 0,
+  'ALTER TABLE quotations ADD COLUMN delivery_fee DECIMAL(10,2) NULL',
+  'SELECT 1'
+);
+PREPARE add_delivery_fee_stmt FROM @add_delivery_fee_sql;
+EXECUTE add_delivery_fee_stmt;
+DEALLOCATE PREPARE add_delivery_fee_stmt;
+
+SET @final_total_column_exists := (
+  SELECT COUNT(*)
+  FROM information_schema.columns
+  WHERE table_schema = DATABASE()
+    AND table_name = 'quotations'
+    AND column_name = 'final_total'
+);
+SET @add_final_total_sql := IF(
+  @final_total_column_exists = 0,
+  'ALTER TABLE quotations ADD COLUMN final_total DECIMAL(10,2) NULL',
+  'SELECT 1'
+);
+PREPARE add_final_total_stmt FROM @add_final_total_sql;
+EXECUTE add_final_total_stmt;
+DEALLOCATE PREPARE add_final_total_stmt;
 
 CREATE TABLE IF NOT EXISTS quotation_items (
   item_id INT UNSIGNED NOT NULL AUTO_INCREMENT,

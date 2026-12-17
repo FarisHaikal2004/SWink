@@ -22,7 +22,6 @@ import {
   TextInput,
 } from "./components.jsx";
 import CustomerDashboard from "./CustomerDashboard.jsx";
-import { todayText } from "./dates.js";
 import LoginPage from "./LoginPage.jsx";
 import {
   calculateEstimatedPrice,
@@ -233,7 +232,14 @@ function getClothingTotalQuantity(sizeQuantities, kidsSizeQuantities) {
   return adultTotal + kidsTotal;
 }
 
-const customerFieldNames = ["name", "company", "phoneNumber", "address", "neededBy", "remark"];
+const customerFieldNames = [
+  "name",
+  "company",
+  "phoneNumber",
+  "deliveryMethod",
+  "deliveryAddress",
+  "remark",
+];
 const legacyNameCardPaper = {
   "Paper Artcard 250 gsm": "Art Card",
   "Paper Artcard 310 gsm": "310 gsm",
@@ -441,13 +447,14 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
   const [details, setDetails] = useState(draft?.details || {});
   const [artworkFiles, setArtworkFiles] = useState(draft?.artworkFiles || []);
   const [cart, setCart] = useState(draft?.cart || []);
-  const [customerDetails, setCustomerDetails] = useState(draft?.customerDetails || {
+  const [customerDetails, setCustomerDetails] = useState({
     name: "",
     company: "",
     phoneNumber: "",
-    address: "",
-    neededBy: "",
+    deliveryMethod: "",
+    deliveryAddress: "",
     remark: "",
+    ...draft?.customerDetails,
   });
   const [customerTouched, setCustomerTouched] = useState(draft?.customerTouched || {});
   const [errors, setErrors] = useState(draft?.errors || {});
@@ -665,14 +672,16 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
       nextErrors.phoneNumber = "Enter a phone number with 10 to 12 digits";
     }
 
-    if (values.address.trim().length < 10) {
-      nextErrors.address = "Address must be at least 10 characters";
+    if (!["Pickup", "Bus", "Courier"].includes(values.deliveryMethod)) {
+      nextErrors.deliveryMethod = "Choose a delivery method";
     }
 
-    if (!values.neededBy) {
-      nextErrors.neededBy = "Choose the date you need your order";
-    } else if (values.neededBy < todayText()) {
-      nextErrors.neededBy = "The date cannot be in the past";
+    if (
+      values.deliveryMethod === "Courier" &&
+      (typeof values.deliveryAddress !== "string" ||
+        !values.deliveryAddress.trim())
+    ) {
+      nextErrors.deliveryAddress = "Delivery address is required";
     }
     return nextErrors;
   }
@@ -847,8 +856,13 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
     formData.append("name", customerDetails.name.trim());
     formData.append("company", customerDetails.company.trim());
     formData.append("phoneNumber", customerDetails.phoneNumber);
-    formData.append("address", customerDetails.address.trim());
-    formData.append("neededBy", customerDetails.neededBy);
+    formData.append("deliveryMethod", customerDetails.deliveryMethod);
+    formData.append(
+      "deliveryAddress",
+      customerDetails.deliveryMethod === "Courier"
+        ? customerDetails.deliveryAddress.trim()
+        : "",
+    );
     formData.append("remark", customerDetails.remark.trim());
 
     setSubmitting(true);
@@ -1289,31 +1303,105 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                 onBlur={() => setCustomerTouched((current) => ({ ...current, phoneNumber: true }))}
                 error={customerTouched.phoneNumber ? customerErrors.phoneNumber : undefined}
               />
-              <TextInput
-                label="Address"
-                name="address"
-                as="textarea"
-                autoComplete="street-address"
-                required
-                placeholder="Enter your address"
-                value={customerDetails.address}
-                onChange={updateCustomerField}
-                onBlur={() => setCustomerTouched((current) => ({ ...current, address: true }))}
-                error={customerTouched.address ? customerErrors.address : undefined}
-              />
-              <TextInput
-                label="Needed By"
-                name="neededBy"
-                type="date"
-                min={todayText()}
-                required
-                helperText="The date you need your order"
-                className="[color-scheme:dark]"
-                value={customerDetails.neededBy}
-                onChange={updateCustomerField}
-                onBlur={() => setCustomerTouched((current) => ({ ...current, neededBy: true }))}
-                error={customerTouched.neededBy ? customerErrors.neededBy : undefined}
-              />
+              <fieldset
+                className="sm:col-span-2"
+                aria-describedby={
+                  customerTouched.deliveryMethod &&
+                  customerErrors.deliveryMethod
+                    ? "delivery-method-description"
+                    : undefined
+                }
+                aria-invalid={Boolean(
+                  customerTouched.deliveryMethod &&
+                    customerErrors.deliveryMethod,
+                )}
+              >
+                <legend className="mb-2 text-sm font-medium">
+                  Delivery Method
+                  <span className="ml-1 text-primary" aria-hidden="true">
+                    *
+                  </span>
+                </legend>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {["Pickup", "Bus", "Courier"].map((method) => (
+                    <label
+                      key={method}
+                      className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-neutral-900 px-3 py-2 text-sm hover:border-primary/60"
+                    >
+                      <input
+                        type="radio"
+                        name="deliveryMethod"
+                        value={method}
+                        required
+                        checked={customerDetails.deliveryMethod === method}
+                        onChange={updateCustomerField}
+                        onBlur={() =>
+                          setCustomerTouched((current) => ({
+                            ...current,
+                            deliveryMethod: true,
+                          }))
+                        }
+                        className="size-4 accent-primary"
+                      />
+                      {method}
+                    </label>
+                  ))}
+                </div>
+                {customerTouched.deliveryMethod && customerErrors.deliveryMethod && (
+                  <p
+                    id="delivery-method-description"
+                    className="mt-1.5 text-sm text-danger"
+                    role="alert"
+                  >
+                    {customerErrors.deliveryMethod}
+                  </p>
+                )}
+              </fieldset>
+              {customerDetails.deliveryMethod === "Pickup" && (
+                <div className="sm:col-span-2 rounded-xl border border-primary/30 bg-neutral-900 p-4">
+                  <p className="text-sm font-medium">Shop pickup address</p>
+                  <p className="mt-1 text-sm text-text-secondary">
+                    SW Personalize Signature, [Shop Address], [Opening Hours]
+                  </p>
+                  <p className="mt-3 text-sm font-semibold text-primary">
+                    Delivery Fee: RM 0.00
+                  </p>
+                </div>
+              )}
+              {customerDetails.deliveryMethod === "Bus" && (
+                <div className="sm:col-span-2 rounded-xl border border-border bg-neutral-900 p-4 text-sm">
+                  <p>Bus delivery details will be confirmed by admin.</p>
+                  <p className="mt-1 text-text-muted">
+                    Delivery fee will be set by admin.
+                  </p>
+                </div>
+              )}
+              {customerDetails.deliveryMethod === "Courier" && (
+                <div className="sm:col-span-2">
+                  <TextInput
+                    label="Delivery Address"
+                    name="deliveryAddress"
+                    as="textarea"
+                    autoComplete="street-address"
+                    required
+                    placeholder="Enter the delivery address"
+                    helperText="Delivery fee will be set by admin."
+                    value={customerDetails.deliveryAddress}
+                    onChange={updateCustomerField}
+                    onBlur={() =>
+                      setCustomerTouched((current) => ({
+                        ...current,
+                        deliveryAddress: true,
+                      }))
+                    }
+                    error={
+                      customerTouched.deliveryAddress
+                        ? customerErrors.deliveryAddress
+                        : undefined
+                    }
+                  />
+                </div>
+              )}
               <TextInput
                 label="Remark"
                 name="remark"

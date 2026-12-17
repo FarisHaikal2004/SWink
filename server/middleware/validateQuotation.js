@@ -82,19 +82,26 @@ const serviceFields = {
 };
 
 const customerValidators = [
-  body("neededBy")
+  body("deliveryMethod")
     .exists({ values: "undefined" })
-    .withMessage("Needed-by date is required")
+    .withMessage("Delivery method is required")
     .bail()
     .isString()
-    .withMessage("Needed-by date must be text")
+    .withMessage("Delivery method must be text")
     .bail()
-    .isDate({ format: "YYYY-MM-DD", strictMode: true })
-    .withMessage("Needed-by date must be a valid date")
+    .isIn(["Pickup", "Bus", "Courier"])
+    .withMessage("Select a valid delivery method"),
+  body("deliveryAddress")
+    .if(body("deliveryMethod").equals("Courier"))
+    .exists({ values: "undefined" })
+    .withMessage("Delivery address is required")
     .bail()
-    // One day of leeway, because the server may run in another time zone.
-    .custom((value) => value >= new Date(Date.now() - 86_400_000).toISOString().slice(0, 10))
-    .withMessage("Needed-by date cannot be in the past"),
+    .isString()
+    .withMessage("Delivery address must be text")
+    .bail()
+    .trim()
+    .notEmpty()
+    .withMessage("Delivery address is required"),
   body("name")
     .exists({ values: "undefined" })
     .withMessage("Name is required")
@@ -117,16 +124,6 @@ const customerValidators = [
     .bail()
     .matches(/^\d{10,12}$/)
     .withMessage("Phone number must contain 10 to 12 digits"),
-  body("address")
-    .exists({ values: "undefined" })
-    .withMessage("Address is required")
-    .bail()
-    .isString()
-    .withMessage("Address must be text")
-    .bail()
-    .trim()
-    .isLength({ min: 10 })
-    .withMessage("Address must be at least 10 characters"),
   body("company")
     .optional({ values: "undefined" })
     .isString()
