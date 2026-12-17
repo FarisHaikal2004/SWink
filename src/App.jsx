@@ -42,11 +42,7 @@ const serviceOptions = [
   "Gifts & Corporate Items",
 ];
 
-const standardClothingAddOnTypes = [
-  "Collar",
-  "Muslimah",
-  "Long Sleeve",
-];
+const standardClothingAddOnTypes = [];
 const clothingSizeOptions = [
   "XS",
   "S",
@@ -110,6 +106,7 @@ function getClothingAddOnTypes(clothingType) {
 const serviceFields = {
   Clothing: [
     { name: "clothingType", label: "Clothing Type", type: "radio", options: ["T-Shirt", "Polo Shirt", "Hoodie", "Sweatshirt", "Jacket", "Jersey", "Apron"] },
+    { name: "cut", label: "Cut / Sleeve", type: "select", options: ["Standard / Short Sleeve (RM0)", "Long Sleeve (+RM2/pc)", "Muslimah (+RM5/pc)"], showWhen: (current) => Boolean(current.clothingType) && current.clothingType !== "Apron" },
     { name: "printingMethod", label: "Printing Method", type: "select", options: ["Sublimation", "DTF Heat Press"] },
     { name: "material", label: "Material", type: "select", optionsFor: (current) => ({
       "T-Shirt": ["Microfiber", "Cotton"],
@@ -186,22 +183,6 @@ const serviceFields = {
   ],
 };
 
-function getClothingAddOnQuantity(addOns) {
-  if (!Array.isArray(addOns)) return 0;
-  return addOns.reduce((total, addOn) => {
-    const quantity = Number(addOn?.quantity);
-    return total + (Number.isInteger(quantity) && quantity > 0 ? quantity : 0);
-  }, 0);
-}
-
-function getClothingAddOnQuantityError(addOns, totalQuantity) {
-  const quantity = Number(totalQuantity);
-  if (!Number.isInteger(quantity) || quantity < 1) return undefined;
-  return getClothingAddOnQuantity(addOns) > quantity
-    ? "The total add-on quantity cannot exceed the item quantity."
-    : undefined;
-}
-
 function getClothingSizeQuantities(sizeQuantities) {
   return Object.fromEntries(
     clothingSizeOptions.map((size) => [
@@ -220,12 +201,12 @@ function getKidsSizeQuantities(kidsSizeQuantities) {
   );
 }
 
-function getClothingTotalQuantity(sizeQuantities, kidsSizeQuantities) {
+function getClothingTotalQuantity(sizeQuantities, kidsSizeQuantities, includeKids = true) {
   const adultTotal = !sizeQuantities ? 0 : clothingSizeOptions.reduce((total, size) => {
     const quantity = Number(sizeQuantities[size]);
     return total + (Number.isInteger(quantity) && quantity >= 0 ? quantity : 0);
   }, 0);
-  const kidsTotal = !kidsSizeQuantities ? 0 : kidsSizeOptions.reduce((total, size) => {
+  const kidsTotal = !includeKids || !kidsSizeQuantities ? 0 : kidsSizeOptions.reduce((total, size) => {
     const quantity = Number(kidsSizeQuantities[size]);
     return total + (Number.isInteger(quantity) && quantity >= 0 ? quantity : 0);
   }, 0);
@@ -263,16 +244,20 @@ function toApiItemDetails(serviceType, details) {
   if (serviceType === "Clothing") {
     if (itemDetails.clothingType === "Apron") {
       delete itemDetails.gsm;
-      itemDetails.addOns = [];
+      delete itemDetails.cut;
       delete itemDetails.sizeQuantities;
       delete itemDetails.kidsSizeQuantities;
+      delete itemDetails.includeKids;
+      delete itemDetails.hasCollar;
+      delete itemDetails.addOns;
     } else {
-      itemDetails.quantity = getClothingTotalQuantity(itemDetails.sizeQuantities, itemDetails.kidsSizeQuantities);
-      itemDetails.addOns = (Array.isArray(details.addOns) ? details.addOns : []).map(({ type, quantity, size }) => ({
-        type,
-        ...(type === "Collar" ? {} : { quantity: Number(quantity) }),
-        ...(type === "Extra Size" ? { size } : {}),
-      }));
+      itemDetails.quantity = getClothingTotalQuantity(
+        itemDetails.sizeQuantities,
+        itemDetails.includeKids ? itemDetails.kidsSizeQuantities : undefined,
+        itemDetails.includeKids,
+      );
+      if (!itemDetails.includeKids) delete itemDetails.kidsSizeQuantities;
+      delete itemDetails.addOns;
     }
     for (const field of ["kidsSize", "collar", "extraSize", "muslimah", "longSleeve"]) {
       delete itemDetails[field];
@@ -468,10 +453,6 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
     (field) => !field.showWhen || field.showWhen(details),
   );
   const currentEstimate = calculateEstimatedPrice(serviceType, details);
-  const addOnQuantityError =
-    serviceType === "Clothing"
-      ? getClothingAddOnQuantityError(details.addOns, details.quantity)
-      : undefined;
   const cart_total = cart.reduce((total, item) => {
     const price = item.details.estimated_price;
     return Number.isFinite(price)
@@ -563,7 +544,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
       return {
         ...current,
         sizeQuantities,
-        quantity: getClothingTotalQuantity(sizeQuantities, current.kidsSizeQuantities),
+        quantity: getClothingTotalQuantity(sizeQuantities, current.kidsSizeQuantities, current.includeKids),
       };
     });
     setErrors((current) => ({
@@ -580,7 +561,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
       return {
         ...current,
         kidsSizeQuantities,
-        quantity: getClothingTotalQuantity(current.sizeQuantities, kidsSizeQuantities),
+        quantity: getClothingTotalQuantity(current.sizeQuantities, kidsSizeQuantities, current.includeKids),
       };
     });
     setErrors((current) => ({
@@ -637,14 +618,12 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
       clothingType: option,
       material: undefined,
       gsm: option === "Apron" ? undefined : current.gsm,
+      cut: option === "Apron" ? undefined : current.cut,
       quantity: option === "Apron" ? current.quantity : undefined,
       sizeQuantities: option === "Apron" ? undefined : getClothingSizeQuantities(current.sizeQuantities),
       kidsSizeQuantities: option === "Apron" ? undefined : getKidsSizeQuantities(current.kidsSizeQuantities),
-      addOns: option === "Apron"
-        ? []
-        : (Array.isArray(current.addOns) ? current.addOns : []).filter(
-            (addOn) => getClothingAddOnTypes(option).includes(addOn?.type),
-          ),
+      includeKids: option === "Apron" ? undefined : false,
+      hasCollar: option === "Apron" ? undefined : false,
     }));
     setErrors((current) => {
       const next = {
@@ -750,11 +729,24 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
     if (serviceType === "Clothing") {
       if (
         details.clothingType !== "Apron" &&
-        (getClothingTotalQuantity(details.sizeQuantities, details.kidsSizeQuantities) < 1)
+        (getClothingTotalQuantity(details.sizeQuantities, details.kidsSizeQuantities, details.includeKids) < 1)
       ) {
         nextErrors.sizeQuantities = "Enter at least one size quantity.";
       }
       if (details.clothingType !== "Apron") {
+        if (typeof details.includeKids !== "boolean") {
+          nextErrors.includeKids = "Choose whether to include Kids sizes.";
+        }
+        if (typeof details.hasCollar !== "boolean") {
+          nextErrors.hasCollar = "Choose whether to add a Collar.";
+        }
+        if (![
+          "Standard / Short Sleeve (RM0)",
+          "Long Sleeve (+RM2/pc)",
+          "Muslimah (+RM5/pc)",
+        ].includes(details.cut)) {
+          nextErrors.cut = "Select a cut / sleeve option.";
+        }
         for (const size of clothingSizeOptions) {
           const value = details.sizeQuantities?.[size];
           if (
@@ -767,6 +759,9 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
         }
         for (const size of kidsSizeOptions) {
           const value = details.kidsSizeQuantities?.[size];
+          if (details.includeKids === false && Number(value) > 0) {
+            nextErrors.kidsSizeQuantities = "Kids quantities are not allowed when Kids sizes are disabled.";
+          }
           if (
             value !== undefined &&
             String(value).trim() !== "" &&
@@ -776,31 +771,6 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
           }
         }
       }
-      if (details.addOns !== undefined && !Array.isArray(details.addOns)) {
-        nextErrors.addOns = "Add-ons must be selected as individual rows.";
-      }
-      const addOns = Array.isArray(details.addOns) ? details.addOns : [];
-      addOns.forEach((addOn, index) => {
-        if (!getClothingAddOnTypes(details.clothingType).includes(addOn?.type)) {
-          nextErrors[`addOns.${index}.type`] =
-            `This add-on is not available for ${details.clothingType || "this clothing type"}.`;
-        }
-
-        const quantity = Number(addOn?.quantity);
-        if (addOn?.type !== "Collar" && (!Number.isInteger(quantity) || quantity < 1)) {
-          nextErrors[`addOns.${index}.quantity`] =
-            "Enter a whole number greater than 0";
-        }
-
-        if (
-          addOn?.type === "Extra Size" &&
-          !clothingExtraSizeOptions.includes(addOn.size)
-        ) {
-          nextErrors[`addOns.${index}.size`] = "Select an extra size";
-        }
-      });
-
-      if (addOnQuantityError) nextErrors.addOns = addOnQuantityError;
     }
     if (!artworkFiles.some((entry) => !entry.error)) {
       nextErrors.artwork = "Upload an artwork file for this item";
@@ -1082,7 +1052,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                     <div className="flex items-center justify-between gap-3">
                       <h2 className="text-sm font-semibold">Size Quantities</h2>
                       <p className="text-sm font-medium text-primary">
-                        Total Quantity: {getClothingTotalQuantity(details.sizeQuantities, details.kidsSizeQuantities)}
+                        Total Quantity: {getClothingTotalQuantity(details.sizeQuantities, details.kidsSizeQuantities, details.includeKids)}
                       </p>
                     </div>
                     {errors.sizeQuantities && (
@@ -1127,6 +1097,42 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
 
                 {serviceType === "Clothing" && details.clothingType !== "Apron" && (
                   <section className="space-y-2 rounded-xl border border-primary/30 bg-neutral-900/50 p-3 sm:col-span-2">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(details.includeKids)}
+                          onChange={(event) => setDetails((current) => ({
+                            ...current,
+                            includeKids: event.target.checked,
+                            kidsSizeQuantities: event.target.checked
+                              ? getKidsSizeQuantities(current.kidsSizeQuantities)
+                              : Object.fromEntries(kidsSizeOptions.map((size) => [size, ""])),
+                            quantity: getClothingTotalQuantity(
+                              current.sizeQuantities,
+                              event.target.checked ? current.kidsSizeQuantities : undefined,
+                              event.target.checked,
+                            ),
+                          }))}
+                          className="size-4 accent-primary"
+                        />
+                        Include Kids Sizes? (-RM2/pc)
+                      </label>
+                      <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(details.hasCollar)}
+                          onChange={(event) => setDetails((current) => ({
+                            ...current,
+                            hasCollar: event.target.checked,
+                          }))}
+                          className="size-4 accent-primary"
+                        />
+                        Add Collar? (+RM2 per piece)
+                      </label>
+                    </div>
+                    {details.includeKids && (
+                    <>
                     <h2 className="text-sm font-semibold">Kids Size Quantities</h2>
                     {errors.kidsSizeQuantities && (
                       <p role="alert" className="text-sm text-danger">{errors.kidsSizeQuantities}</p>
@@ -1156,17 +1162,9 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                         </label>
                       ))}
                     </div>
+                    </>
+                    )}
                   </section>
-                )}
-
-                {serviceType === "Clothing" && details.clothingType !== "Apron" && (
-                  <ClothingAddOnBox
-                    addOns={Array.isArray(details.addOns) ? details.addOns : []}
-                    totalQuantity={details.quantity}
-                    clothingType={details.clothingType}
-                    errors={errors}
-                    onChange={updateClothingAddOns}
-                  />
                 )}
 
                 <section aria-labelledby="artwork-heading">
@@ -1530,9 +1528,6 @@ function ClothingAddOnBox({
             const sizeError = errors[`addOns.${index}.size`];
             const rate = {
               Collar: "+RM2 per piece",
-              "Extra Size": "+RM2 to RM9 per piece",
-              Muslimah: "+RM5 per piece",
-              "Long Sleeve": "+RM2 per piece",
             }[addOn.type];
 
             return (

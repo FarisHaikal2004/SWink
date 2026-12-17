@@ -107,8 +107,6 @@ const clothingExtraSizeRates = {
 
 const clothingAddOnRates = {
   Collar: 2,
-  Muslimah: 5,
-  "Long Sleeve": 2,
 };
 
 function positiveNumber(value) {
@@ -375,23 +373,25 @@ function priceClothing(details) {
       if (!Number.isInteger(sizeQuantity) || sizeQuantity < 0) return null;
       quantity += sizeQuantity;
     }
-    if (!details.kidsSizeQuantities || typeof details.kidsSizeQuantities !== "object" || Array.isArray(details.kidsSizeQuantities)) return null;
-    const kidsSizeOptions = [
-      "20 (1-2y)",
-      "22 (3-4y)",
-      "24 (5-6y)",
-      "26 (7-8y)",
-      "28 (9-10y)",
-      "30 (11-12y)",
-      "32 (13-14y)",
-      "34 (15-16y)",
-    ];
-    for (const size of kidsSizeOptions) {
-      const rawSizeQuantity = details.kidsSizeQuantities[size];
-      const sizeQuantity = rawSizeQuantity === undefined || rawSizeQuantity === "" ? 0 : Number(rawSizeQuantity);
-      if (!Number.isInteger(sizeQuantity) || sizeQuantity < 0) return null;
-      quantity += sizeQuantity;
-      kidsSizeDiscount += sizeQuantity * 2;
+    if (details.includeKids === true) {
+      if (!details.kidsSizeQuantities || typeof details.kidsSizeQuantities !== "object" || Array.isArray(details.kidsSizeQuantities)) return null;
+      const kidsSizeOptions = [
+        "20 (1-2y)",
+        "22 (3-4y)",
+        "24 (5-6y)",
+        "26 (7-8y)",
+        "28 (9-10y)",
+        "30 (11-12y)",
+        "32 (13-14y)",
+        "34 (15-16y)",
+      ];
+      for (const size of kidsSizeOptions) {
+        const rawSizeQuantity = details.kidsSizeQuantities[size];
+        const sizeQuantity = rawSizeQuantity === undefined || rawSizeQuantity === "" ? 0 : Number(rawSizeQuantity);
+        if (!Number.isInteger(sizeQuantity) || sizeQuantity < 0) return null;
+        quantity += sizeQuantity;
+        kidsSizeDiscount += sizeQuantity * 2;
+      }
     }
   } else {
     quantity = positiveInteger(details.quantity);
@@ -399,35 +399,15 @@ function priceClothing(details) {
   if (quantity === null || quantity < 1) return null;
 
   const basePrice = tieredPrice(quantity, tiers);
-  const addOns = details.addOns ?? [];
-  if (!Array.isArray(addOns)) return null;
-
-  let assignedQuantity = 0;
-  let addOnTotal = 0;
-  for (const addOn of addOns) {
-    if (!addOn || typeof addOn !== "object" || Array.isArray(addOn)) return null;
-    if (addOn.type === "Collar") {
-      addOnTotal += 2 * quantity;
-      continue;
-    }
-
-    const addOnQuantity = positiveInteger(addOn.quantity);
-    if (addOnQuantity === null) return null;
-
-    let rate;
-    if (addOn.type === "Extra Size") {
-      rate = clothingExtraSizeRates[addOn.size];
-    } else if (Object.hasOwn(clothingAddOnRates, addOn.type)) {
-      rate = clothingAddOnRates[addOn.type];
-    }
-    if (rate === undefined) return null;
-
-    assignedQuantity += addOnQuantity;
-    if (assignedQuantity > quantity) return null;
-    addOnTotal += rate * addOnQuantity;
+  let cutTotal = 0;
+  if (details.clothingType !== "Apron") {
+    if (details.cut === "Long Sleeve (+RM2/pc)") cutTotal = 2 * quantity;
+    if (details.cut === "Muslimah (+RM5/pc)") cutTotal = 5 * quantity;
   }
+  let addOnTotal = 0;
+  if (details.hasCollar === true) addOnTotal += 2 * quantity;
 
-  return basePrice * quantity + extraSizeTotal - kidsSizeDiscount + addOnTotal;
+  return basePrice * quantity + extraSizeTotal - kidsSizeDiscount + cutTotal + addOnTotal;
 }
 
 export function calculateEstimatedPrice(serviceType, details = {}) {

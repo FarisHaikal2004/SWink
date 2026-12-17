@@ -10,7 +10,7 @@ const clothingMaterialsByType = {
   Jersey: ["Eyelet", "Interlock", "Lycra", "RJ", "Diamond", "MF Ultra"],
   Apron: ["Polyester Cotton"],
 };
-const standardClothingAddOnTypes = ["Collar", "Muslimah", "Long Sleeve"];
+const standardClothingAddOnTypes = ["Collar"];
 const clothingAddOnTypesByType = {
   "T-Shirt": standardClothingAddOnTypes,
   "Polo Shirt": standardClothingAddOnTypes,
@@ -36,6 +36,7 @@ const kidsSizeOptions = [
 const serviceFields = {
   Clothing: {
     clothingType: ["T-Shirt", "Polo Shirt", "Hoodie", "Sweatshirt", "Jacket", "Jersey", "Apron"],
+    cut: ["Standard / Short Sleeve (RM0)", "Long Sleeve (+RM2/pc)", "Muslimah (+RM5/pc)"],
     printingMethod: ["Sublimation", "DTF Heat Press"],
     material: null,
     gsm: null,
@@ -191,7 +192,7 @@ export async function validateQuotation(req, res, next) {
         const fieldName = `cart[${index}].item_details.${field}`;
         if (
           serviceType === "Clothing" &&
-          ((details.clothingType === "Apron" && field === "gsm") ||
+          ((details.clothingType === "Apron" && (field === "gsm" || field === "cut")) ||
             (details.clothingType !== "Apron" && field === "quantity"))
         ) {
           continue;
@@ -211,7 +212,6 @@ export async function validateQuotation(req, res, next) {
 
       if (serviceType === "Clothing") {
         const allowedMaterials = clothingMaterialsByType[details.clothingType];
-        const allowedAddOns = clothingAddOnTypesByType[details.clothingType] || [];
         let effectiveQuantity = Number(details.quantity);
         if (!allowedMaterials?.includes(details.material)) {
           errors.push({
@@ -224,12 +224,24 @@ export async function validateQuotation(req, res, next) {
           if (Object.hasOwn(details, field)) {
             errors.push({
               field: `cart[${index}].item_details.${field}`,
-              message: "Use the addOns array instead",
+              message: "Use includeKids, hasCollar, or cut instead",
             });
           }
         }
 
         if (details.clothingType !== "Apron") {
+          if (typeof details.includeKids !== "boolean") {
+            errors.push({
+              field: `cart[${index}].item_details.includeKids`,
+              message: "Must be a boolean",
+            });
+          }
+          if (typeof details.hasCollar !== "boolean") {
+            errors.push({
+              field: `cart[${index}].item_details.hasCollar`,
+              message: "Must be a boolean",
+            });
+          }
           if (
             !details.sizeQuantities ||
             typeof details.sizeQuantities !== "object" ||
@@ -255,28 +267,40 @@ export async function validateQuotation(req, res, next) {
                 }
               }
             }
-            if (
-              !details.kidsSizeQuantities ||
-              typeof details.kidsSizeQuantities !== "object" ||
-              Array.isArray(details.kidsSizeQuantities)
-            ) {
-              errors.push({
-                field: `cart[${index}].item_details.kidsSizeQuantities`,
-                message: "Must be an object containing Kids size quantities",
-              });
-            } else {
-              for (const size of kidsSizeOptions) {
-                const value = details.kidsSizeQuantities[size];
-                if (value !== undefined && value !== null && value !== "") {
-                  const quantity = Number(value);
-                  if (!Number.isInteger(quantity) || quantity < 0) {
-                    errors.push({
-                      field: `cart[${index}].item_details.kidsSizeQuantities.${size}`,
-                      message: "Must be a whole number of 0 or more",
-                    });
-                  } else {
-                    effectiveQuantity += quantity;
+            if (details.includeKids === true) {
+              if (
+                !details.kidsSizeQuantities ||
+                typeof details.kidsSizeQuantities !== "object" ||
+                Array.isArray(details.kidsSizeQuantities)
+              ) {
+                errors.push({
+                  field: `cart[${index}].item_details.kidsSizeQuantities`,
+                  message: "Must be an object containing Kids size quantities",
+                });
+              } else {
+                for (const size of kidsSizeOptions) {
+                  const value = details.kidsSizeQuantities[size];
+                  if (value !== undefined && value !== null && value !== "") {
+                    const quantity = Number(value);
+                    if (!Number.isInteger(quantity) || quantity < 0) {
+                      errors.push({
+                        field: `cart[${index}].item_details.kidsSizeQuantities.${size}`,
+                        message: "Must be a whole number of 0 or more",
+                      });
+                    } else {
+                      effectiveQuantity += quantity;
+                    }
                   }
+                }
+              }
+            } else if (details.includeKids === false && details.kidsSizeQuantities) {
+              for (const value of Object.values(details.kidsSizeQuantities)) {
+                if (value !== undefined && value !== null && value !== "" && Number(value) > 0) {
+                  errors.push({
+                    field: `cart[${index}].item_details.kidsSizeQuantities`,
+                    message: "Kids quantities are not allowed when includeKids is false",
+                  });
+                  break;
                 }
               }
             }
@@ -296,86 +320,17 @@ export async function validateQuotation(req, res, next) {
               message: "Kids size quantities are not available for Apron",
             });
           }
-          if (Object.hasOwn(details, "addOns") && Array.isArray(details.addOns) && details.addOns.length > 0) {
+          if (Object.hasOwn(details, "includeKids") || Object.hasOwn(details, "hasCollar") || Object.hasOwn(details, "addOns")) {
             errors.push({
-              field: `cart[${index}].item_details.addOns`,
-              message: "Add-ons are not available for Apron",
-            });
-          } else if (Object.hasOwn(details, "addOns") && !Array.isArray(details.addOns)) {
-            errors.push({
-              field: `cart[${index}].item_details.addOns`,
-              message: "Must be an array of add-on objects",
+              field: `cart[${index}].item_details`,
+              message: "Kids sizes and Collar are not available for Apron",
             });
           }
-        } else if (!Array.isArray(details.addOns)) {
+        } else if (Object.hasOwn(details, "addOns")) {
           errors.push({
             field: `cart[${index}].item_details.addOns`,
-            message: "Must be an array of add-on objects",
+            message: "Use includeKids and hasCollar instead of addOns",
           });
-        } else {
-          let assignedQuantity = 0;
-          details.addOns.forEach((addOn, addOnIndex) => {
-            const addOnField = `cart[${index}].item_details.addOns[${addOnIndex}]`;
-            if (!addOn || typeof addOn !== "object" || Array.isArray(addOn)) {
-              errors.push({ field: addOnField, message: "Must be an object" });
-              return;
-            }
-
-            if (!allowedAddOns.includes(addOn.type)) {
-              errors.push({
-                field: `${addOnField}.type`,
-                message: `Add-on is not available for ${details.clothingType}`,
-              });
-            }
-
-            if (addOn.type === "Collar" && Object.hasOwn(addOn, "quantity")) {
-              errors.push({
-                field: `${addOnField}.quantity`,
-                message: "Collar is a bulk add-on and must not include a quantity",
-              });
-              return;
-            }
-
-            const addOnQuantity = Number(addOn.quantity);
-            if (addOn.type !== "Collar" && (!Number.isInteger(addOnQuantity) || addOnQuantity < 1)) {
-              errors.push({
-                field: `${addOnField}.quantity`,
-                message: "Must be a whole number greater than 0",
-              });
-            } else {
-              assignedQuantity += addOnQuantity;
-            }
-
-            if (
-              addOn.type === "Extra Size" &&
-              !clothingExtraSizes.includes(addOn.size)
-            ) {
-              errors.push({
-                field: `${addOnField}.size`,
-                message: "Select a valid extra size",
-              });
-            } else if (
-              addOn.type !== "Extra Size" &&
-              Object.hasOwn(addOn, "size")
-            ) {
-              errors.push({
-                field: `${addOnField}.size`,
-                message: "Size is only valid for Extra Size add-ons",
-              });
-            }
-          });
-
-          const itemQuantity = effectiveQuantity;
-          if (
-            Number.isInteger(itemQuantity) &&
-            itemQuantity > 0 &&
-            assignedQuantity > itemQuantity
-          ) {
-            errors.push({
-              field: `cart[${index}].item_details.addOns`,
-              message: "Total add-on quantity cannot exceed item quantity",
-            });
-          }
         }
       }
     });
