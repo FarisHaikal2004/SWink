@@ -38,26 +38,90 @@ function QuotationDetails({ quotation }) {
         )}
       </dl>
 
-      {quotation.items.map((item, index) => (
-        <div key={item.id} className="rounded-lg border border-border p-3">
-          <h4 className="font-semibold">{index + 1}. {item.serviceType}</h4>
-          <dl className="mt-2 grid gap-x-4 gap-y-1 text-text-secondary sm:grid-cols-2">
-            {Object.entries(item.details).map(([name, value]) => (
-              <div key={name} className="flex min-w-0 gap-1">
-                <dt className="capitalize">{label(name)}:</dt>
-                <dd className="break-words">{String(value)}</dd>
-              </div>
-            ))}
-          </dl>
-          <a
-            href={artworkUrl(item.id)}
-            download
-            className="mt-2 inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4"
-          >
-            Download artwork
-          </a>
+      {quotation.items.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+            <thead className="bg-neutral-900 text-text-secondary">
+              <tr>
+                {["#", "Service / Item", "Specifications", "Qty", "Estimated Price", "Artwork"].map((heading) => (
+                  <th key={heading} className="border-b border-border px-2 py-2 font-semibold">{heading}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {quotation.items.map((item, index) => {
+                const details = item.details || {};
+                const specifications = Object.entries(details).filter(
+                  ([name, value]) =>
+                    name !== "quantity" &&
+                    name.toLowerCase() !== "estimated_price" &&
+                    !(name === "kidsSizeQuantities" && !details.includeKids) &&
+                    !(["includeKids", "hasCollar"].includes(name) && value !== true) &&
+                    !(name === "addOns" && (!Array.isArray(value) || value.length === 0)),
+                );
+                const priceValue = details.estimated_price ?? details.Estimated_price;
+                const price = Number(priceValue);
+
+                return (
+                  <tr key={item.id} className="text-text-secondary even:bg-neutral-900/40">
+                    <td className="border-b border-border px-2 py-2 align-top">{index + 1}</td>
+                    <td className="border-b border-border px-2 py-2 align-top font-medium text-text-primary">
+                      {item.serviceType}
+                    </td>
+                    <td className="max-w-md border-b border-border px-2 py-2 align-top">
+                      <dl className="space-y-1">
+                        {specifications.map(([name, value]) => {
+                          let displayValue;
+                          if (Array.isArray(value)) {
+                            displayValue = value
+                              .map((addOn) => typeof addOn === "object"
+                                ? `${addOn.type}${addOn.quantity ? ` (${addOn.quantity})` : ""}`
+                                : String(addOn))
+                              .join(", ");
+                          } else if (value && typeof value === "object") {
+                            displayValue = Object.entries(value)
+                              .filter(([, quantity]) => Number(quantity) > 0)
+                              .map(([size, quantity]) => `${size}: ${quantity}`)
+                              .join(", ") || "None";
+                          } else if (name === "includeKids") {
+                            displayValue = "Included";
+                          } else if (name === "hasCollar") {
+                            displayValue = "Yes";
+                          } else {
+                            displayValue = String(value);
+                          }
+
+                          return (
+                            <div key={name} className="flex flex-wrap gap-x-1">
+                              <dt className="font-medium text-text-primary">{label(name)}:</dt>
+                              <dd className="break-words">{displayValue}</dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+                    </td>
+                    <td className="border-b border-border px-2 py-2 align-top">{item.quantity ?? details.quantity ?? "—"}</td>
+                    <td className="whitespace-nowrap border-b border-border px-2 py-2 align-top">
+                      {priceValue !== null && priceValue !== "" && Number.isFinite(price)
+                        ? new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(price)
+                        : "Price on request"}
+                    </td>
+                    <td className="border-b border-border px-2 py-2 align-top">
+                      <a
+                        href={artworkUrl(item.id)}
+                        download
+                        className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4"
+                      >
+                        Download
+                      </a>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      ))}
+      )}
     </div>
   );
 }
