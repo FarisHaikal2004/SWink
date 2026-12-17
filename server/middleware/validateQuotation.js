@@ -18,7 +18,7 @@ const clothingAddOnTypesByType = {
   Sweatshirt: standardClothingAddOnTypes,
   Hoodie: standardClothingAddOnTypes,
   Jacket: standardClothingAddOnTypes,
-  Apron: ["Extra Size"],
+  Apron: [],
 };
 const clothingExtraSizes = ["3XL", "4XL", "5XL", "6XL", "7XL", "8XL", "9XL", "10XL"];
 
@@ -181,6 +181,9 @@ export async function validateQuotation(req, res, next) {
       for (const [field, rule] of Object.entries(schema)) {
         const value = details[field];
         const fieldName = `cart[${index}].item_details.${field}`;
+        if (serviceType === "Clothing" && details.clothingType === "Apron" && field === "gsm") {
+          continue;
+        }
         if (rule === "number") {
           if (!Number.isInteger(Number(value)) || Number(value) < 1) {
             errors.push({ field: fieldName, message: "Must be a whole number greater than 0" });
@@ -213,7 +216,19 @@ export async function validateQuotation(req, res, next) {
           }
         }
 
-        if (!Array.isArray(details.addOns)) {
+        if (details.clothingType === "Apron") {
+          if (Object.hasOwn(details, "addOns") && Array.isArray(details.addOns) && details.addOns.length > 0) {
+            errors.push({
+              field: `cart[${index}].item_details.addOns`,
+              message: "Add-ons are not available for Apron",
+            });
+          } else if (Object.hasOwn(details, "addOns") && !Array.isArray(details.addOns)) {
+            errors.push({
+              field: `cart[${index}].item_details.addOns`,
+              message: "Must be an array of add-on objects",
+            });
+          }
+        } else if (!Array.isArray(details.addOns)) {
           errors.push({
             field: `cart[${index}].item_details.addOns`,
             message: "Must be an array of add-on objects",

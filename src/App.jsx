@@ -57,7 +57,7 @@ const clothingAddOnTypesByType = {
   Sweatshirt: standardClothingAddOnTypes,
   Hoodie: standardClothingAddOnTypes,
   Jacket: standardClothingAddOnTypes,
-  Apron: ["Extra Size"],
+  Apron: [],
 };
 const clothingExtraSizeOptions = [
   "3XL",
@@ -87,7 +87,7 @@ const serviceFields = {
       Jersey: ["Eyelet", "Interlock", "Lycra", "RJ", "Diamond", "MF Ultra"],
       Apron: ["Polyester Cotton"],
     }[current.clothingType] || []) },
-    { name: "gsm", label: "GSM", type: "text", placeholder: "Material thickness" },
+    { name: "gsm", label: "GSM", type: "text", placeholder: "Material thickness", showWhen: (current) => current.clothingType !== "Apron" },
     { name: "quantity", label: "Quantity", type: "number" },
   ],
   Banner: [
@@ -191,11 +191,16 @@ function toApiItemDetails(serviceType, details) {
   const itemDetails = { ...details };
 
   if (serviceType === "Clothing") {
-    itemDetails.addOns = (Array.isArray(details.addOns) ? details.addOns : []).map(({ type, quantity, size }) => ({
-      type,
-      quantity: Number(quantity),
-      ...(type === "Extra Size" ? { size } : {}),
-    }));
+    if (itemDetails.clothingType === "Apron") {
+      delete itemDetails.gsm;
+      itemDetails.addOns = [];
+    } else {
+      itemDetails.addOns = (Array.isArray(details.addOns) ? details.addOns : []).map(({ type, quantity, size }) => ({
+        type,
+        quantity: Number(quantity),
+        ...(type === "Extra Size" ? { size } : {}),
+      }));
+    }
     for (const field of ["kidsSize", "collar", "extraSize", "muslimah", "longSleeve"]) {
       delete itemDetails[field];
     }
@@ -523,9 +528,12 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
       ...current,
       clothingType: option,
       material: undefined,
-      addOns: (Array.isArray(current.addOns) ? current.addOns : []).filter(
-        (addOn) => getClothingAddOnTypes(option).includes(addOn?.type),
-      ),
+      gsm: option === "Apron" ? undefined : current.gsm,
+      addOns: option === "Apron"
+        ? []
+        : (Array.isArray(current.addOns) ? current.addOns : []).filter(
+            (addOn) => getClothingAddOnTypes(option).includes(addOn?.type),
+          ),
     }));
     setErrors((current) => {
       const next = {
@@ -923,7 +931,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
                   )}
                 </div>
 
-                {serviceType === "Clothing" && (
+                {serviceType === "Clothing" && details.clothingType !== "Apron" && (
                   <ClothingAddOnBox
                     addOns={Array.isArray(details.addOns) ? details.addOns : []}
                     totalQuantity={details.quantity}
