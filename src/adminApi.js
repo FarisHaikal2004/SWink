@@ -45,6 +45,8 @@ export function saveDeliveryFee(id, deliveryFee) {
 }
 
 export const artworkUrl = (itemId) => `/api/admin/quotation-items/${itemId}/artwork`;
+export const paymentReceiptUrl = (quotationId) =>
+  `/api/admin/quotations/${quotationId}/payment-receipt`;
 
 export async function fetchAdmins() {
   return (await request("admins")).admins;

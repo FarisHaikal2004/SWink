@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="QR placeholder">
+  <rect width="160" height="160" rx="12" fill="#171717"/>
+  <path fill="#d4af37" d="M20 20h42v42H20zm8 8v26h26V28zm70-8h42v42H98zm8 8v26h26V28zM20 98h42v42H20zm8 8v26h26v-26zm62-42h12v12H90zm18 0h12v12h-12zm18 0h12v12h-12zM72 78h12v12H72zm18 0h12v12H90zm18 0h12v12h-12zm18 0h12v12h-12zM72 96h12v12H72zm18 0h12v12H90zm36 0h12v12h-12zm-54 18h12v12H72zm18 0h12v12H90zm18 0h12v12h-12zm18 0h12v12h-12z"/>
+  <text x="80" y="154" fill="#d4af37" font-family="sans-serif" font-size="9" text-anchor="middle">PLACEHOLDER</text>
+</svg>

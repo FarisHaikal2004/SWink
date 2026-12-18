@@ -15,6 +15,7 @@ export async function addMissingColumns() {
     ["receipt_uploaded_at", "DATETIME NULL"],
     ["reject_reason", "TEXT NULL"],
     ["payment_reject_reason", "TEXT NULL"],
+    ["customer_id", "INT UNSIGNED NULL"],
   ];
 
   for (const [name, definition] of columns) {
@@ -40,5 +41,55 @@ export async function addMissingColumns() {
         FOREIGN KEY (quotation_id) REFERENCES quotations (quotation_id)
         ON DELETE CASCADE
     ) ENGINE=InnoDB
+  `);
+
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      customer_id INT UNSIGNED NOT NULL,
+      endpoint TEXT NOT NULL,
+      p256dh VARCHAR(255) NOT NULL,
+      auth VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_push_subscriptions_customer_id (customer_id),
+      CONSTRAINT fk_push_subscriptions_customer
+        FOREIGN KEY (customer_id) REFERENCES users (user_id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB
+  `);
+
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      customer_id INT UNSIGNED NOT NULL,
+      quotation_id INT UNSIGNED NULL,
+      type VARCHAR(64) NOT NULL,
+      message TEXT NOT NULL,
+      is_read TINYINT(1) NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_notifications_customer_unread (customer_id, is_read, created_at),
+      KEY idx_notifications_quotation_id (quotation_id),
+      CONSTRAINT fk_notifications_customer
+        FOREIGN KEY (customer_id) REFERENCES users (user_id)
+        ON DELETE CASCADE,
+      CONSTRAINT fk_notifications_quotation
+        FOREIGN KEY (quotation_id) REFERENCES quotations (quotation_id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB
+  `);
+
+  await pool.execute(`
+    UPDATE quotations
+    SET status = CASE
+      WHEN status = 'Approved' THEN 'Approved – Waiting for Payment'
+      WHEN status = 'Ready' AND delivery_method = 'Pickup' THEN 'Ready for Pickup'
+      WHEN status = 'Ready' AND delivery_method IN ('Bus', 'Courier') THEN 'Waiting for Delivery'
+      WHEN status = 'Ready' THEN 'In Production'
+      WHEN status IN ('Tailoring', 'Printing', 'Finishing') THEN 'In Production'
+      ELSE status
+    END
+    WHERE status IN ('Approved', 'Ready', 'Tailoring', 'Printing', 'Finishing')
   `);
 }

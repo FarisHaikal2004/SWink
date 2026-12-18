@@ -1,11 +1,8 @@
 import { basename, extname } from "node:path";
 import pool from "../config/database.js";
 import { uploadDirectory } from "../middleware/uploadArtwork.js";
-import { quotationStatuses } from "../utils/quotationStatus.js";
-import {
-  sendQuotationApprovedEmail,
-  sendQuotationRejectedEmail,
-} from "../utils/email.js";
+import { isValidStatusTransition, quotationStatuses } from "../utils/quotationStatus.js";
+import { notifyCustomer } from "../utils/pushNotifications.js";
 import { insertAccount } from "./authController.js";
 
 // XAMPP's MariaDB returns JSON columns as text, while MySQL returns objects.
@@ -101,90 +98,152 @@ export async function updateQuotationStatus(req, res) {
     return res.status(400).json({ message: "Rejection remark is required." });
   }
 
-  const [rows] = await pool.execute(
-    `SELECT q.*, u.email AS customerEmail
-     FROM quotations q
-     LEFT JOIN users u ON u.user_id = q.customer_id
-     WHERE q.quotation_id = ?`,
-    [id],
-  );
-  if (!rows[0]) return res.status(404).json({ message: "Quotation not found." });
-  const quotation = rows[0];
-
-  if (status === "Approved" && ["Bus", "Courier"].includes(quotation.delivery_method) &&
-      (quotation.delivery_fee === null || Number.isNaN(Number(quotation.delivery_fee)))) {
-    return res.status(400).json({ message: "Save the delivery fee before approving." });
-  }
-
-  let paymentStatus = null;
-  if (status === "In Production") paymentStatus = "Paid";
-  if (status === "Payment Rejected") paymentStatus = "Rejected";
-
-  let result;
-  if (status === "Rejected") {
-    [result] = await pool.execute(
-      "UPDATE quotations SET status = ?, reject_reason = ? WHERE quotation_id = ?",
-      [status, rejectReason, id],
-    );
-  } else if (status === "Payment Rejected") {
-    [result] = await pool.execute(
-      "UPDATE quotations SET status = ?, payment_status = ?, payment_reject_reason = ? WHERE quotation_id = ?",
-      [status, paymentStatus, rejectReason, id],
-    );
-  } else if (paymentStatus) {
-    [result] = await pool.execute(
-      "UPDATE quotations SET status = ?, payment_status = ? WHERE quotation_id = ?",
-      [status, paymentStatus, id],
-    );
-  } else {
-    [result] = await pool.execute(
-      "UPDATE quotations SET status = ? WHERE quotation_id = ?",
-      [status, id],
-    );
-  }
-  if (result.affectedRows === 0) {
-    return res.status(404).json({ message: "Quotation not found." });
-  }
-
-  await pool.execute(
-    "INSERT INTO quotation_status_history (quotation_id, status, changed_by) VALUES (?, ?, ?)",
-    [id, status, req.user?.email || null],
-  );
-
-  if (status === "Approved") {
-    const [itemRows] = await pool.execute(
-      "SELECT item_details AS details FROM quotation_items WHERE quotation_id = ?",
+  const connection = await pool.getConnection();
+  let transactionStarted = false;
+  let quotation;
+  let finalTotal;
+  try {
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const [rows] = await connection.execute(
+      "SELECT * FROM quotations WHERE quotation_id = ? FOR UPDATE",
       [id],
     );
-    const itemTotal = sumEstimatedPrices(itemRows);
-    const deliveryFee = quotation.delivery_method === "Pickup"
-      ? 0
-      : Number(quotation.delivery_fee);
-    const finalTotal = itemTotal + deliveryFee;
-    if (quotation.delivery_method === "Pickup") {
-      await pool.execute(
-        "UPDATE quotations SET item_total = ?, delivery_fee = 0, final_total = ? WHERE quotation_id = ?",
-        [itemTotal, finalTotal, id],
+    quotation = rows[0];
+    if (!quotation) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(404).json({ message: "Quotation not found." });
+    }
+    if (!isValidStatusTransition(quotation.status, status, quotation.delivery_method)) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(400).json({ message: "Invalid status transition." });
+    }
+
+    if (
+      status === "Approved – Waiting for Payment" &&
+      ["Bus", "Courier"].includes(quotation.delivery_method) &&
+      (quotation.delivery_fee === null || !Number.isFinite(Number(quotation.delivery_fee)))
+    ) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(400).json({ message: "Save the delivery fee before approving." });
+    }
+
+    if (status === "Approved – Waiting for Payment") {
+      const [itemRows] = await connection.execute(
+        "SELECT item_details AS details FROM quotation_items WHERE quotation_id = ?",
+        [id],
+      );
+      const itemTotal = sumEstimatedPrices(itemRows);
+      const deliveryFee = quotation.delivery_method === "Pickup"
+        ? 0
+        : Number(quotation.delivery_fee);
+      finalTotal = itemTotal + deliveryFee;
+      await connection.execute(
+        `UPDATE quotations
+         SET status = ?, item_total = ?, delivery_fee = ?, final_total = ?
+         WHERE quotation_id = ?`,
+        [status, itemTotal, deliveryFee, finalTotal, id],
+      );
+    } else if (status === "Rejected") {
+      await connection.execute(
+        "UPDATE quotations SET status = ?, reject_reason = ? WHERE quotation_id = ?",
+        [status, rejectReason, id],
+      );
+    } else if (status === "Payment Rejected") {
+      await connection.execute(
+        `UPDATE quotations
+         SET status = ?, payment_status = 'Rejected', payment_reject_reason = ?
+         WHERE quotation_id = ?`,
+        [status, rejectReason, id],
+      );
+    } else if (status === "In Production") {
+      await connection.execute(
+        "UPDATE quotations SET status = ?, payment_status = 'Paid' WHERE quotation_id = ?",
+        [status, id],
       );
     } else {
-      await pool.execute(
-        "UPDATE quotations SET item_total = ?, final_total = ? WHERE quotation_id = ?",
-        [itemTotal, finalTotal, id],
+      await connection.execute(
+        "UPDATE quotations SET status = ? WHERE quotation_id = ?",
+        [status, id],
       );
     }
-    await sendQuotationApprovedEmail({
-      to: quotation.customerEmail,
-      name: quotation.name,
-      totalPrice: itemTotal + deliveryFee,
-    });
-  } else if (status === "Rejected" || status === "Payment Rejected") {
-    await sendQuotationRejectedEmail({
-      to: quotation.customerEmail,
-      name: quotation.name,
-      reason: rejectReason,
-      paymentRejected: status === "Payment Rejected",
-    });
+
+    await connection.execute(
+      "INSERT INTO quotation_status_history (quotation_id, status, changed_by) VALUES (?, ?, ?)",
+      [id, status, req.user?.email || null],
+    );
+    await connection.commit();
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error("Failed to roll back quotation status update:", rollbackError);
+      }
+    }
+    throw error;
+  } finally {
+    connection.release();
   }
+
+  const customerId = quotation.customer_id;
+  if (status === "Approved – Waiting for Payment") {
+    await notifyCustomer(
+      customerId,
+      id,
+      "quotation_approved",
+      "Quotation approved",
+      `Quotation #${id} approved. Total: RM ${Number(finalTotal).toFixed(2)}. Please pay now.`,
+    );
+  } else if (status === "In Production") {
+    await notifyCustomer(
+      customerId,
+      id,
+      "payment_confirmed",
+      "Payment confirmed",
+      "Payment confirmed. Your order is now in production.",
+    );
+  } else if (status === "Payment Rejected") {
+    await notifyCustomer(
+      customerId,
+      id,
+      "payment_rejected",
+      "Payment rejected",
+      `Payment rejected: ${rejectReason}. Please re-upload receipt.`,
+    );
+  } else if (status === "Ready for Pickup") {
+    await notifyCustomer(
+      customerId,
+      id,
+      "ready_for_pickup",
+      "Order ready for pickup",
+      "Your order is ready for pickup at Lot 26, Jalan Pasir Hor, Kg Telaga Limau Pendek, 15150 Kota Bharu, Kelantan. Open daily, 9am–9pm.",
+    );
+  } else if (status === "Waiting for Delivery") {
+    const instructions = quotation.delivery_method === "Bus"
+      ? `Bus terminal: ${quotation.bus_terminal || "Please contact us for details"}.`
+      : `Delivery address: ${quotation.delivery_address || "Please contact us for details"}.`;
+    await notifyCustomer(
+      customerId,
+      id,
+      "waiting_for_delivery",
+      "Order waiting for delivery",
+      `Your order is waiting for delivery. ${instructions}`,
+    );
+  } else if (status === "Completed") {
+    await notifyCustomer(
+      customerId,
+      id,
+      "order_completed",
+      "Order completed",
+      "Your order is completed.",
+    );
+  }
+
   return res.json({ id, status });
 }
 

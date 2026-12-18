@@ -30,10 +30,14 @@ export default function AdminHomeTab({ user, onOpenQuotation, onViewAll }) {
   const pendingPayment = quotations.filter(
     (quotation) => quotation.status === "Pending Payment Verification",
   );
-  const oldestFirst = (left, right) =>
+  const oldestQuotationFirst = (left, right) =>
     String(left.createdAt).localeCompare(String(right.createdAt)) || left.id - right.id;
-  const queue = [...pendingPayment].sort(oldestFirst).concat(
-    [...pendingQuotations].sort(oldestFirst),
+  const oldestReceiptFirst = (left, right) =>
+    String(left.receiptUploadedAt || left.createdAt).localeCompare(
+      String(right.receiptUploadedAt || right.createdAt),
+    ) || left.id - right.id;
+  const queue = [...pendingPayment].sort(oldestReceiptFirst).concat(
+    [...pendingQuotations].sort(oldestQuotationFirst),
   );
   const [first, ...rest] = queue;
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { artworkUrl, fetchQuotations, saveDeliveryFee, saveQuotationStatus } from "./adminApi.js";
-import { Card, DestructiveButton, EmptyState, PrimaryButton, SecondaryButton, SelectDropdown, StatusBadge, TextInput } from "./components.jsx";
+import { artworkUrl, fetchQuotations, paymentReceiptUrl, saveDeliveryFee, saveQuotationStatus } from "./adminApi.js";
+import { Card, DestructiveButton, EmptyState, ErrorBanner, PrimaryButton, SecondaryButton, SelectDropdown, StatusBadge, TextInput } from "./components.jsx";
 import { formatDate } from "./dates.js";
 import LoadState from "./LoadState.jsx";
 import { badgeFor, isOpen, statusOptions, summarise } from "./quotationPriority.js";
@@ -145,7 +145,6 @@ function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
       : String(quotation.deliveryFee),
   );
   const cardRef = useRef(null);
-  const known = statusOptions.some((option) => option.value === quotation.status);
   const estimatedItemTotal = quotation.items.reduce((sum, item) => {
     const price = Number(item.details?.estimated_price ?? item.details?.Estimated_price);
     return sum + (Number.isFinite(price) ? price : 0);
@@ -212,15 +211,6 @@ function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
     if (focused) cardRef.current?.scrollIntoView({ block: "start" });
   }, [focused]);
 
-  async function changeStatus(event) {
-    const status = event.target.value;
-    if (status === "Rejected" || status === "Payment Rejected") {
-      requestRejection(status);
-      return;
-    }
-    await setStatus(status);
-  }
-
   async function submitRejection(event) {
     event.preventDefault();
     const reason = rejectReason.trim();
@@ -250,28 +240,11 @@ function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
       </div>
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="sm:w-60">
-          <SelectDropdown
-            label="Status"
-            aria-label={`Status of quotation ${quotation.id}`}
-            value={quotation.status}
-            onChange={changeStatus}
-            disabled={saving}
-            error={error}
-            options={[
-              ...(known ? [] : [{ value: quotation.status, label: quotation.status, disabled: true }]),
-              ...(["In Production", "Tailoring", "Printing", "Finishing", "Ready", "Completed"].includes(quotation.status)
-                ? [
-                    ...["In Production", "Tailoring", "Printing", "Finishing", "Ready", "Completed", "Cancelled"].map((value) => ({ value, label: value })),
-                  ]
-                : statusOptions.map(({ value }) => ({ value, label: value }))),
-            ]}
-          />
-        </div>
         <SecondaryButton aria-expanded={showDetails} onClick={() => setShowDetails((open) => !open)}>
           {showDetails ? "Hide details" : "Show details"}
         </SecondaryButton>
       </div>
+      {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
 
       <div className="mt-4 rounded-xl border border-border bg-neutral-900 p-4 text-sm">
         {quotation.deliveryMethod === "Pickup" && (
@@ -293,7 +266,7 @@ function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
           </>
         )}
 
-        {["Bus", "Courier"].includes(quotation.deliveryMethod) ? (
+        {quotation.status === "Quotation Requested" && ["Bus", "Courier"].includes(quotation.deliveryMethod) ? (
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="sm:w-52">
               <TextInput
@@ -318,16 +291,53 @@ function QuotationCard({ quotation, focused, onStatusSaved, onFeeSaved }) {
 
       {quotation.status === "Quotation Requested" && (
         <div className="mt-4 flex flex-wrap gap-2">
-          <PrimaryButton disabled={saving || (["Bus", "Courier"].includes(quotation.deliveryMethod) && (quotation.deliveryFee === null || quotation.deliveryFee === undefined))} onClick={() => setStatus("Approved")}>
+          <PrimaryButton disabled={saving || (["Bus", "Courier"].includes(quotation.deliveryMethod) && (quotation.deliveryFee === null || quotation.deliveryFee === undefined))} onClick={() => setStatus("Approved – Waiting for Payment")}>
             Approve
           </PrimaryButton>
           <DestructiveButton disabled={saving} onClick={() => requestRejection("Rejected")}>Reject</DestructiveButton>
         </div>
       )}
+      {quotation.status === "Approved – Waiting for Payment" && (
+        <p role="status" className="mt-4 rounded-lg border border-border bg-neutral-900 px-4 py-3 text-sm text-text-secondary">
+          Waiting for customer payment.
+        </p>
+      )}
       {quotation.status === "Pending Payment Verification" && (
         <div className="mt-4 flex flex-wrap gap-2">
+          <a
+            href={paymentReceiptUrl(quotation.id)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-neutral-800 px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:bg-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            View Payment Receipt
+          </a>
           <PrimaryButton disabled={saving} onClick={() => setStatus("In Production")}>Confirm Payment</PrimaryButton>
           <DestructiveButton disabled={saving} onClick={() => requestRejection("Payment Rejected")}>Reject Payment</DestructiveButton>
+        </div>
+      )}
+      {quotation.status === "Payment Rejected" && (
+        <div role="status" className="mt-4 rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm">
+          <p className="font-semibold text-red-200">Payment rejected. Waiting for the customer to upload a new receipt.</p>
+          {quotation.paymentRejectReason && (
+            <p className="mt-1 whitespace-pre-wrap text-red-100">Remark: {quotation.paymentRejectReason}</p>
+          )}
+        </div>
+      )}
+      {quotation.status === "In Production" && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {quotation.deliveryMethod === "Pickup" ? (
+            <PrimaryButton disabled={saving} onClick={() => setStatus("Ready for Pickup")}>Ready for Pickup</PrimaryButton>
+          ) : ["Bus", "Courier"].includes(quotation.deliveryMethod) ? (
+            <PrimaryButton disabled={saving} onClick={() => setStatus("Waiting for Delivery")}>Waiting for Delivery</PrimaryButton>
+          ) : (
+            <p role="alert" className="text-sm text-danger">Set a valid delivery method before updating production status.</p>
+          )}
+        </div>
+      )}
+      {["Ready for Pickup", "Waiting for Delivery"].includes(quotation.status) && (
+        <div className="mt-4">
+          <PrimaryButton disabled={saving} onClick={() => setStatus("Completed")}>Mark Completed</PrimaryButton>
         </div>
       )}
 

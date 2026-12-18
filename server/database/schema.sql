@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS quotations (
   receipt_uploaded_at DATETIME NULL,
   reject_reason TEXT NULL,
   payment_reject_reason TEXT NULL,
+  customer_id INT UNSIGNED NULL,
   status VARCHAR(50) NOT NULL DEFAULT 'Quotation Requested',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (quotation_id)
@@ -194,5 +195,38 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   KEY idx_user_sessions_user_id (user_id),
   CONSTRAINT fk_user_sessions_user
     FOREIGN KEY (user_id) REFERENCES users (user_id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  customer_id INT UNSIGNED NOT NULL,
+  endpoint TEXT NOT NULL,
+  p256dh VARCHAR(255) NOT NULL,
+  auth VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_push_subscriptions_customer_id (customer_id),
+  CONSTRAINT fk_push_subscriptions_customer
+    FOREIGN KEY (customer_id) REFERENCES users (user_id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  customer_id INT UNSIGNED NOT NULL,
+  quotation_id INT UNSIGNED NULL,
+  type VARCHAR(64) NOT NULL,
+  message TEXT NOT NULL,
+  is_read TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_notifications_customer_unread (customer_id, is_read, created_at),
+  KEY idx_notifications_quotation_id (quotation_id),
+  CONSTRAINT fk_notifications_customer
+    FOREIGN KEY (customer_id) REFERENCES users (user_id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_notifications_quotation
+    FOREIGN KEY (quotation_id) REFERENCES quotations (quotation_id)
     ON DELETE CASCADE
 ) ENGINE=InnoDB;

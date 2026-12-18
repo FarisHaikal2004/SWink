@@ -48,7 +48,7 @@ export async function createQuotation(req, res, next) {
           const price = Number(item.item_details?.estimated_price);
           return total + (Number.isFinite(price) ? price : 0);
         }, 0),
-        req.body.customerId ? Number(req.body.customerId) : null,
+        req.user.id,
       ],
     );
     quotationId = quotation.insertId;

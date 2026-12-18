@@ -23,26 +23,37 @@ quotation columns are retained as nullable for existing database compatibility.
 ## Customer dashboard API
 
 The customer dashboard is the home page (`/`) and is also available at
-`/dashboard/products`; quotation history is at
-`/dashboard/quotations?customer_id=<id>`. The Sprint 1 quotation form is at
-`/request-quotation`. The dashboard uses read-only endpoints:
-`GET /api/products`, `GET /api/customer/quotations?customer_id=<id>`, and
-`GET /api/customer/quotations/:id?customer_id=<id>`.
+`/dashboard/products`; quotation history is at `/dashboard/quotations`. The
+Sprint 1 quotation form is at `/request-quotation`. Customer quotation and
+notification endpoints use the logged-in customer's session:
+`GET /api/customer/quotations`, `GET /api/customer/quotations/:id`, and
+`GET /api/customer/notifications`.
 
 These endpoints expect a `products` table with `category`, `product_name`, and
 `placeholder_price`, a `customer_id` column on `quotations`, and an `artwork`
 table with `artwork_id`, `item_id`, and `artwork_path`. The artwork detail
-query joins `artwork.item_id` to `quotation_items.item_id`. These dashboard
-structures are not part of the current `server/database/schema.sql`; they
-must exist in the database before the dashboard APIs can return data.
-For local development, import `server/database/dashboard.sql` into the same
-database. It adds them, with sample products priced as `RM XX.XX`.
+query joins `artwork.item_id` to `quotation_items.item_id`. The API migrations
+add customer ownership, payment receipt, push subscription, and notification
+fields/tables when the server starts. Import `server/database/dashboard.sql`
+for the product catalogue and artwork table; it seeds sample products priced
+as `RM XX.XX`.
 
-The `customer_id` query parameter is only a development placeholder, not
-authentication. The existing quotation form does not associate submissions
-with a customer ID, so those requests will not appear in customer history
-without a separate customer identity integration. Do not use this prototype
-customer scoping for production customer data.
+Quotation submissions and payment receipt uploads are associated with the
+authenticated customer. Receipts accept JPG, PNG, or PDF up to 10 MB and are
+stored in `uploads/payment-receipts/`.
+
+## Payment workflow and notifications
+
+Admin status actions follow the quotation workflow: approve a request, verify
+or reject its payment receipt, then advance production and delivery to
+completion. Customers can pay or re-upload a rejected receipt from the
+dashboard.
+
+Web Push requires VAPID keys. Generate a key pair with
+`npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY`,
+`VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in `.env` and in the deployment
+environment. Push subscriptions and unread in-app notifications are stored in
+MySQL. Notification delivery uses Web Push and the in-app dashboard only.
 
 ## Run locally
 
@@ -82,10 +93,8 @@ Not included yet: password reset, email verification, and changing passwords.
 | Quotations | `/admin/quotations` | Lists requests, artwork downloads and status |
 | Admins | `/admin/admins` | Adds new admins (password: 12+ characters) |
 
-Priority is the soonest needed-by date. `Completed` and `Cancelled` quotations
-are left out. Older requests without a date come last, oldest first.
-
-The `needed_by` column is added automatically when the API starts.
+Home prioritises the oldest `Pending Payment Verification` first, followed by
+the oldest `Quotation Requested`.
 
 Artwork is stored in `uploads/`. On Railway, attach a volume to that folder,
 otherwise uploaded files are lost when the app is redeployed.

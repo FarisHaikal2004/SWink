@@ -1,20 +1,5 @@
 import pool from "../config/database.js";
 
-function parsePositiveInteger(value) {
-  if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) return null;
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) ? parsed : null;
-}
-
-function requireCustomerId(req, res) {
-  const customerId = parsePositiveInteger(req.query.customer_id);
-  if (customerId === null) {
-    res.status(400).json({ message: "A valid customer_id query parameter is required" });
-    return null;
-  }
-  return customerId;
-}
-
 export async function getProducts(req, res, next) {
   try {
     const [products] = await pool.execute(`
@@ -29,9 +14,6 @@ export async function getProducts(req, res, next) {
 }
 
 export async function getCustomerQuotations(req, res, next) {
-  const customerId = requireCustomerId(req, res);
-  if (customerId === null) return;
-
   try {
     const [quotations] = await pool.execute(
       `
@@ -47,6 +29,7 @@ export async function getCustomerQuotations(req, res, next) {
           q.final_total,
           q.payment_status,
           q.payment_receipt_path,
+          q.payment_reject_reason,
           COUNT(DISTINCT qi.item_id) AS total_items
         FROM quotations AS q
         LEFT JOIN quotation_items AS qi
@@ -54,10 +37,11 @@ export async function getCustomerQuotations(req, res, next) {
         WHERE q.customer_id = ?
         GROUP BY q.quotation_id, q.created_at, q.status, q.delivery_method,
                  q.delivery_address, q.bus_terminal, q.item_total, q.delivery_fee,
-                 q.final_total, q.payment_status, q.payment_receipt_path
+                 q.final_total, q.payment_status, q.payment_receipt_path,
+                 q.payment_reject_reason
         ORDER BY q.created_at DESC
       `,
-      [customerId],
+      [req.user.id],
     );
     return res.json({ quotations });
   } catch (error) {
@@ -66,10 +50,7 @@ export async function getCustomerQuotations(req, res, next) {
 }
 
 export async function getCustomerQuotationDetails(req, res, next) {
-  const customerId = requireCustomerId(req, res);
-  if (customerId === null) return;
-
-  const quotationId = parsePositiveInteger(req.params.id);
+  const quotationId = /^[1-9]\d{0,9}$/.test(req.params.id) ? Number(req.params.id) : null;
   if (quotationId === null) {
     return res.status(400).json({ message: "A valid quotation ID is required" });
   }
@@ -89,6 +70,8 @@ export async function getCustomerQuotationDetails(req, res, next) {
           q.final_total,
           q.payment_status,
           q.payment_receipt_path,
+          q.payment_reject_reason,
+          q.reject_reason,
           qi.item_id,
           qi.service_type,
           qi.item_details,
@@ -104,7 +87,7 @@ export async function getCustomerQuotationDetails(req, res, next) {
           AND q.customer_id = ?
         ORDER BY qi.item_id, a.artwork_id
       `,
-      [quotationId, customerId],
+      [quotationId, req.user.id],
     );
 
     if (rows.length === 0) {
@@ -151,6 +134,8 @@ export async function getCustomerQuotationDetails(req, res, next) {
       final_total: firstRow.final_total,
       payment_status: firstRow.payment_status,
       payment_receipt_path: firstRow.payment_receipt_path,
+      payment_reject_reason: firstRow.payment_reject_reason,
+      reject_reason: firstRow.reject_reason,
       items: [...itemsById.values()],
     });
   } catch (error) {

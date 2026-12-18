@@ -22,6 +22,7 @@ import {
   TextInput,
 } from "./components.jsx";
 import CustomerDashboard from "./CustomerDashboard.jsx";
+import EnableNotificationsButton from "./EnableNotificationsButton.jsx";
 import LoginPage from "./LoginPage.jsx";
 import {
   calculateEstimatedPrice,
@@ -407,7 +408,7 @@ function App() {
           )
         }
       />
-      <Route path="/quotation-success" element={<SuccessPage userMenu={userMenu} />} />
+      <Route path="/quotation-success" element={<SuccessPage user={user} userMenu={userMenu} />} />
       <Route path="/login" element={user ? <PageLoading /> : <LoginPage {...authProps} />} />
       <Route path="/register" element={user ? <PageLoading /> : <RegisterPage {...authProps} />} />
       <Route
@@ -493,11 +494,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
       showFormError,
       submitError,
     };
-    const customerId = new URLSearchParams(location.search).get("customer_id");
-    const path = customerId
-      ? `/?customer_id=${encodeURIComponent(customerId)}`
-      : "/";
-    navigate(path, { state: { quotationDraft } });
+    navigate("/", { state: { quotationDraft } });
   }
 
   function updateField(event) {
@@ -871,8 +868,7 @@ function QuotationRequestPage({ onSubmitSuccess, userMenu }) {
         ? customerDetails.busTerminal.trim()
         : "",
     );
-    const customerId = new URLSearchParams(location.search).get("customer_id");
-    if (customerId) formData.append("customerId", customerId);
+
     formData.append("remark", customerDetails.remark.trim());
 
     setSubmitting(true);
@@ -1738,7 +1734,7 @@ function PriceSummary({
   );
 }
 
-function SuccessPage({ userMenu }) {
+function SuccessPage({ user, userMenu }) {
   const navigate = useNavigate();
 
   return (
@@ -1755,6 +1751,11 @@ function SuccessPage({ userMenu }) {
           <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-text-secondary">
             Thank you. We received your request and will send you a price soon.
           </p>
+          {user?.role === "user" && (
+            <div className="mt-6 flex justify-center">
+              <EnableNotificationsButton />
+            </div>
+          )}
           <button
             type="button"
             onClick={() => navigate("/request-quotation")}

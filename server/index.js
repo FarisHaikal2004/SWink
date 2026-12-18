@@ -8,6 +8,7 @@ import adminRoutes from "./routes/adminRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import quotationRoutes from "./routes/quotationRoutes.js";
+import pushRoutes from "./routes/pushRoutes.js";
 
 const app = express();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -19,6 +20,7 @@ app.use(express.json());
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/quotations", quotationRoutes);
+app.use("/api/push", pushRoutes);
 app.use("/api", dashboardRoutes);
 
 // Hidangkan website yang sudah di-build (folder dist)

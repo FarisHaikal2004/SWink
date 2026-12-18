@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import EnableNotificationsButton from "./EnableNotificationsButton.jsx";
 import {
   Card,
   EmptyState,
@@ -30,14 +31,11 @@ const categories = [
 ];
 
 function dashboardPath(view, customerId) {
-  const path = `/dashboard/${view}`;
-  return customerId ? `${path}?customer_id=${encodeURIComponent(customerId)}` : path;
+  return `/dashboard/${view}`;
 }
 
 function quotationRequestPath(customerId) {
-  return customerId
-    ? `/request-quotation?customer_id=${encodeURIComponent(customerId)}`
-    : "/request-quotation";
+  return "/request-quotation";
 }
 
 async function getJson(url, signal) {
@@ -279,9 +277,8 @@ function QuotationDetailsModal({ quotationId, customerId, onClose }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const query = new URLSearchParams({ customer_id: customerId });
     getJson(
-      `/api/customer/quotations/${encodeURIComponent(quotationId)}?${query}`,
+      `/api/customer/quotations/${encodeURIComponent(quotationId)}`,
       controller.signal,
     )
       .then(setQuotation)
@@ -337,6 +334,10 @@ function QuotationDetailsModal({ quotationId, customerId, onClose }) {
                 {quotation.status}
               </StatusBadge>
             </div>
+            <ProgressTimeline quotation={quotation} />
+            {quotation.payment_reject_reason && (
+              <ErrorBanner message={`Payment rejection remark: ${quotation.payment_reject_reason}`} />
+            )}
             <Card className="mb-4 p-4">
               <dl className="grid gap-3 text-sm sm:grid-cols-2">
                 <div>
@@ -417,7 +418,96 @@ function QuotationDetailsModal({ quotationId, customerId, onClose }) {
   );
 }
 
-function QuotationHistory({ customerId }) {
+function ProgressTimeline({ quotation }) {
+  const steps = [
+    "Approved",
+    "Paid",
+    "In Production",
+    quotation.delivery_method === "Pickup" ? "Ready for Pickup" : "Waiting for Delivery",
+    "Completed",
+  ];
+  const currentStep = {
+    "Approved – Waiting for Payment": 0,
+    "Pending Payment Verification": 0,
+    "Payment Rejected": 0,
+    "In Production": 2,
+    "Ready for Pickup": 3,
+    "Waiting for Delivery": 3,
+    Completed: 4,
+  }[quotation.status] ?? -1;
+
+  return (
+    <section aria-label="Order progress" className="mb-4 rounded-xl border border-border bg-neutral-900 p-4">
+      <h3 className="font-semibold">Order progress</h3>
+      {["Rejected", "Cancelled"].includes(quotation.status) ? (
+        <p className="mt-2 text-sm text-text-secondary">{quotation.status}</p>
+      ) : (
+        <ol className="mt-3 grid gap-2 sm:grid-cols-5">
+          {steps.map((step, index) => (
+            <li
+              key={step}
+              className={`rounded-lg border px-3 py-2 text-xs ${
+                index <= currentStep
+                  ? "border-primary/50 bg-primary/10 text-primary"
+                  : "border-border text-text-muted"
+              }`}
+            >
+              {step}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function NotificationBanners({ onPayNow }) {
+  const [notifications, setNotifications] = useState([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getJson("/api/customer/notifications", controller.signal)
+      .then((result) => setNotifications(result.notifications || []))
+      .catch((requestError) => {
+        if (requestError.name !== "AbortError") setError(requestError.message);
+      });
+    return () => controller.abort();
+  }, []);
+
+  async function dismiss(id) {
+    try {
+      const response = await fetch(`/api/customer/notifications/${id}/read`, { method: "PATCH" });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.message || "Could not dismiss this notification.");
+      }
+      setNotifications((current) => current.filter((notification) => notification.id !== id));
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  if (!notifications.length && !error) return null;
+  return (
+    <section aria-label="Unread notifications" className="mb-5 space-y-3">
+      {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
+      {notifications.map((notification) => (
+        <Card key={notification.id} className="flex flex-col gap-3 border-primary/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-text-primary">{notification.message}</p>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {notification.type === "quotation_approved" && notification.quotationId && (
+              <PrimaryButton onClick={() => onPayNow(notification.quotationId)}>Pay Now</PrimaryButton>
+            )}
+            <SecondaryButton onClick={() => dismiss(notification.id)}>Dismiss</SecondaryButton>
+          </div>
+        </Card>
+      ))}
+    </section>
+  );
+}
+
+function QuotationHistory({ customerId, onPayNow }) {
   const [quotations, setQuotations] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -433,8 +523,7 @@ function QuotationHistory({ customerId }) {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    const query = new URLSearchParams({ customer_id: customerId });
-    getJson(`/api/customer/quotations?${query}`, controller.signal)
+    getJson("/api/customer/quotations", controller.signal)
       .then((result) =>
         setQuotations(Array.isArray(result.quotations) ? result.quotations : []),
       )
@@ -459,7 +548,7 @@ function QuotationHistory({ customerId }) {
       </div>
 
       {!customerId && (
-        <ErrorBanner message="A customer ID is required to load quotation history. For this prototype, open the dashboard with ?customer_id=1 (replace 1 with the customer ID)." />
+        <ErrorBanner message="Log in as a customer to view quotation history." />
       )}
       {error && <ErrorBanner message={error} />}
 
@@ -485,6 +574,7 @@ function QuotationHistory({ customerId }) {
                   <th scope="col" className="px-4 py-3 font-medium">Date Submitted</th>
                   <th scope="col" className="px-4 py-3 font-medium">Status</th>
                   <th scope="col" className="px-4 py-3 font-medium">Total Items</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Next Step</th>
                   <th scope="col" className="px-4 py-3 font-medium">Action</th>
                 </tr>
               </thead>
@@ -503,6 +593,22 @@ function QuotationHistory({ customerId }) {
                       </StatusBadge>
                     </td>
                     <td className="px-4 py-3">{quotation.total_items}</td>
+                    <td className="px-4 py-3">
+                      {quotation.status === "Approved – Waiting for Payment" ? (
+                        <PrimaryButton onClick={() => onPayNow(quotation.quotation_id)}>Pay Now</PrimaryButton>
+                      ) : quotation.status === "Pending Payment Verification" ? (
+                        <span className="text-sm text-text-secondary">Waiting for admin to verify payment</span>
+                      ) : quotation.status === "Payment Rejected" ? (
+                        <div className="space-y-2">
+                          <p className="max-w-xs whitespace-pre-wrap text-sm text-red-200">
+                            {quotation.payment_reject_reason || "Payment rejected"}
+                          </p>
+                          <SecondaryButton onClick={() => onPayNow(quotation.quotation_id)}>Re-upload Receipt</SecondaryButton>
+                        </div>
+                      ) : (
+                        <span className="text-sm text-text-muted">{quotation.status}</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       <SecondaryButton
                         type="button"
@@ -532,13 +638,207 @@ function QuotationHistory({ customerId }) {
   );
 }
 
+function CustomerPaymentPage({ quotationId }) {
+  const [quotation, setQuotation] = useState(null);
+  const [file, setFile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getJson(`/api/customer/quotations/${encodeURIComponent(quotationId)}`, controller.signal)
+      .then(setQuotation)
+      .catch((requestError) => {
+        if (requestError.name !== "AbortError") setError(requestError.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [quotationId]);
+
+  async function submitReceipt(event) {
+    event.preventDefault();
+    if (!file) {
+      setError("Choose a payment receipt before continuing.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    try {
+      const body = new FormData();
+      body.append("receipt", file);
+      const response = await fetch(
+        `/api/quotations/customer/${encodeURIComponent(quotationId)}/payment-receipt`,
+        { method: "POST", body },
+      );
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(result?.message || "Could not upload the payment receipt.");
+      }
+      setQuotation((current) => ({
+        ...current,
+        status: result.status,
+        payment_status: result.paymentStatus,
+        payment_reject_reason: null,
+      }));
+      setFile(null);
+      window.alert("Your payment will be reviewed by admin.");
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-40 items-center justify-center gap-3 text-text-secondary">
+        <LoadingSpinner />
+        Loading payment details...
+      </div>
+    );
+  }
+  if (!quotation) {
+    return <ErrorBanner message={error || "Could not load this quotation."} />;
+  }
+
+  const acceptsReceipt = [
+    "Approved – Waiting for Payment",
+    "Payment Rejected",
+  ].includes(quotation.status);
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+          Payment for quotation #{quotation.quotation_id}
+        </h1>
+        <p className="mt-2 text-sm text-text-secondary">
+          Upload proof of payment to continue your order.
+        </p>
+      </div>
+      {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
+
+      <Card className="p-4 sm:p-5">
+        <h2 className="text-lg font-semibold">Quotation items</h2>
+        <div className="mt-3 space-y-3">
+          {quotation.items.map((item) => {
+            const details = item.item_details || {};
+            const estimatedPrice = details.estimated_price ?? details.Estimated_price;
+            return (
+              <article key={item.item_id} className="rounded-xl border border-border bg-neutral-900 p-4">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <h3 className="font-semibold">
+                    {item.service_type}{item.quantity ? ` · Qty ${item.quantity}` : ""}
+                  </h3>
+                  <span className="font-medium text-primary">{formatPrice(estimatedPrice)}</span>
+                </div>
+                <dl className="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-2">
+                  {Object.entries(details).map(([key, value]) => (
+                    <div key={key} className="text-sm">
+                      <dt className="capitalize text-text-muted">{key.replace(/([A-Z])/g, " $1")}</dt>
+                      <dd className="break-words text-text-primary">
+                        {Array.isArray(value) ? value.join(", ") : String(value)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </article>
+            );
+          })}
+        </div>
+        <dl className="mt-4 grid gap-2 border-t border-border pt-4 text-sm sm:grid-cols-3">
+          <div>
+            <dt className="text-text-muted">Item Total</dt>
+            <dd className="font-semibold">{formatPrice(quotation.item_total)}</dd>
+          </div>
+          <div>
+            <dt className="text-text-muted">Delivery Fee</dt>
+            <dd className="font-semibold">{formatPrice(quotation.delivery_fee)}</dd>
+          </div>
+          <div>
+            <dt className="text-text-muted">Final Total</dt>
+            <dd className="font-bold text-primary">{formatPrice(quotation.final_total)}</dd>
+          </div>
+        </dl>
+      </Card>
+
+      <Card className="grid gap-5 p-4 sm:grid-cols-[180px_1fr] sm:p-5">
+        <div className="flex flex-col items-center gap-2">
+          <img
+            src="/payment-qr-placeholder.svg"
+            alt="Placeholder for SWink payment QR code"
+            className="size-40 rounded-lg border border-border"
+          />
+          <span className="text-xs text-text-muted">QR code placeholder</span>
+        </div>
+        <div>
+          <h2 className="text-lg font-semibold">Payment details</h2>
+          <dl className="mt-3 space-y-2 text-sm">
+            <div><dt className="inline text-text-muted">Bank Name: </dt><dd className="inline">[Bank Name]</dd></div>
+            <div><dt className="inline text-text-muted">Account Number: </dt><dd className="inline">[Account Number]</dd></div>
+            <div><dt className="inline text-text-muted">Account Name: </dt><dd className="inline">[Account Name]</dd></div>
+          </dl>
+        </div>
+      </Card>
+
+      {quotation.status === "Payment Rejected" && (
+        <ErrorBanner
+          message={`Payment rejected: ${quotation.payment_reject_reason || "Please upload a new receipt."}`}
+        />
+      )}
+      {acceptsReceipt ? (
+        <Card className="p-4 sm:p-5">
+          <form onSubmit={submitReceipt}>
+            <label htmlFor="payment-receipt" className="text-sm font-medium">
+              Payment Receipt <span className="text-primary" aria-hidden="true">*</span>
+            </label>
+            <p className="mb-2 mt-1 text-xs text-text-muted">Required. JPG, PNG, or PDF; maximum 10 MB.</p>
+            <input
+              id="payment-receipt"
+              type="file"
+              accept=".jpg,.jpeg,.png,.pdf"
+              required
+              onChange={(event) => {
+                setFile(event.currentTarget.files?.[0] || null);
+                setError("");
+              }}
+              className="min-h-11 w-full rounded-lg border border-border bg-neutral-900 px-3 py-2 text-sm file:mr-3 file:min-h-8 file:rounded-md file:border-0 file:bg-neutral-700 file:px-3 file:font-semibold file:text-text-primary"
+            />
+            <PrimaryButton type="submit" loading={saving} className="mt-4">
+              Confirm Payment
+            </PrimaryButton>
+          </form>
+        </Card>
+      ) : quotation.status === "Pending Payment Verification" ? (
+        <p role="status" className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-sm text-text-primary">
+          Waiting for admin to verify payment.
+        </p>
+      ) : (
+        <p role="status" className="rounded-xl border border-border bg-neutral-900 px-4 py-3 text-sm text-text-secondary">
+          Payment is not available for this quotation status: {quotation.status}.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function CustomerDashboard({ user, userMenu }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const customerId = new URLSearchParams(location.search).get("customer_id");
+  const customerId = user?.role === "user" ? String(user.id) : null;
   const quotationDraft = location.state?.quotationDraft;
   const { pathname } = location;
   const isHistory = pathname === "/dashboard/quotations";
+  const isPayment = pathname.startsWith("/dashboard/payment/");
+  const paymentQuotationId = isPayment ? pathname.split("/")[3] : null;
+
+  function onPayNow(quotationId) {
+    navigate(`/dashboard/payment/${encodeURIComponent(quotationId)}`);
+  }
 
   function onRequestQuotation(path, state) {
     if (user?.role === "admin") {
@@ -567,14 +867,24 @@ export default function CustomerDashboard({ user, userMenu }) {
     <main className="min-h-screen bg-background px-4 pb-10 pt-3 text-text-primary sm:px-6 sm:pt-6">
       <div className="mx-auto w-full max-w-6xl">
         <PageHeader userMenu={userMenu} />
+        {user?.role === "user" && (
+          <NotificationBanners onPayNow={onPayNow} />
+        )}
+        {user?.role === "user" && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <EnableNotificationsButton />
+          </div>
+        )}
         <DashboardNavigation
           pathname={pathname}
           customerId={customerId}
           quotationDraft={quotationDraft}
           onRequestQuotation={onRequestQuotation}
         />
-        {isHistory ? (
-          <QuotationHistory customerId={customerId} />
+        {isPayment ? (
+          <CustomerPaymentPage quotationId={paymentQuotationId} />
+        ) : isHistory ? (
+          <QuotationHistory customerId={customerId} onPayNow={onPayNow} />
         ) : (
           <ProductCatalogue
             customerId={customerId}
